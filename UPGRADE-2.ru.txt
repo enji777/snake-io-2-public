@@ -1,0 +1,48 @@
+Ты работаешь в репозитории https://github.com/enji777/snake-io-2-public (Node.js 24, без npm-зависимостей, тесты: npm test).
+Задача: поставить набор доработок 2 из архива snake-io-upgrade-kit-2.zip поверх набора 1, проверить и открыть Pull Request. В main напрямую не пушь.
+
+ШАГИ
+1. Проверь, что набор 1 уже в main: в online/game.mjs есть "export function addQuickBot(", в accounts/accounts.mjs есть "function leaderboard(".
+   Если набора 1 нет, сначала поставь его по УСТАНОВКА.md из snake-io-upgrade-kit.zip (или по уже открытому PR).
+2. git switch main && git pull && git switch -c upgrade/progress-names-quests
+3. unzip -o snake-io-upgrade-kit-2.zip -d .
+4. node tools/apply-upgrade-2.mjs
+   Скрипт пишет файлы только если найдены все места вставки. Если какое-то не найдено, внеси эту правку вручную по таблице ниже, сохранив смысл.
+5. npm test и node --test online/test/nick-filter.test.mjs accounts/progress.test.mjs accounts/leaderboard.test.mjs online/test/quick-bot-fill.test.mjs
+   Ожидаемые падения и что с ними делать:
+   - тест, который требует ровно 6 скинов → поменяй ожидание на 12 (добавлены lime, copper, cobalt, ruby, amethyst, snow);
+   - тест, который сравнивает колонки accounts или поля экспорта аккаунта → добавь display_name и display_key (новые NULL-колонки);
+   - контрольные суммы (CHECKSUMS.sha256 / RELEASE-MANIFEST.json) → пересоздай способом, принятым в репозитории.
+   Остальные падения чини, не ослабляя существующие проверки и не удаляя тесты.
+6. В меню игры (unified/) рядом со ссылкой на /leaderboard добавь <a href="/progress">Прогресс и задания</a> в стиле остальных пунктов.
+7. Коммит "Фильтр ников, игровые имена, уровни, награда дня, задания, 6 скинов", push, Pull Request с описанием и результатом npm test.
+
+ПРАВКИ, КОТОРЫЕ ВНОСИТ СКРИПТ (для ручного внесения)
+- online/server.mjs: import {cleanNick,nickAllowed} from './nick-filter.mjs';
+  const nick=cleanNick(nickOf(data.nick))||'Змейка';
+  сразу после roomName=parseRoomName(data.roomName); → if(roomName&&!nickAllowed(roomName))return error(400,'invalid_room_name');
+- accounts/accounts.mjs:
+  import {ensureDisplayName,makeProgress} from './progress.mjs';
+  ensureDisplayName(db); — перед строкой const lifecycle=authority?makeMatchLifecycle(db):null;
+  (обязательно до подготовки SQL-запроса таблицы лидеров);
+  const progress=makeProgress({db,now,fail,txn,readJson,reply,requireUser}); — перед const clans=...;
+  в цепочке маршрутов handle перед /api/account/catalog: else if (progress.owns(path)) await progress.handle(req,res,path,method);
+  в SQL таблицы лидеров: SELECT COALESCE(a.display_name,'Игрок '||a.id) AS name — вместо a.name, логины не показывать.
+- server.mjs: в карту assets добавить "/progress" (unified/progress.html, html) и "/progress.js" (unified/progress.js, js).
+- online/public/skins.js: после rose добавить
+  lime  'Лайм'     #c6ff4d 80
+  copper 'Медь'    #e08a4f 110
+  cobalt 'Кобальт' #4f7dff 120
+  ruby  'Рубин'    #ff4d6d 130
+  amethyst 'Аметист' #9b5cff 140
+  snow  'Снег'     #eef6ff 160
+
+ОГРАНИЧЕНИЯ
+- Не меняй награду за матч (10 монет) и commitTimedFinal. Не трогай staging/, PostgreSQL-лабораторию, кланы и рейтинг.
+- Не выкладывай на хостинг. Не коммить .env и *.sqlite.
+
+В КОНЦЕ ОТЧИТАЙСЯ
+- что применил скрипт, что ты внёс вручную;
+- какие существующие тесты пришлось поправить и почему;
+- вывод npm test;
+- ссылку на Pull Request.

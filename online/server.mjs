@@ -51,6 +51,7 @@ const gameView=room=>{
   }
   return {...snapshot(room),round:room.pendingFinal?{...round,phase:'settling',ranking:[],cause:null}:round};
 };
+import {cleanNick,nickAllowed} from './nick-filter.mjs';
 import {renderLobbyHelp} from './lobby-help.mjs';
 import {makePinnedStockUi,ownsLocalUiRequest} from './stock-ui-bundle.mjs';
 import {makeStaticEncoder} from './static-encoding.mjs';
@@ -204,6 +205,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
         if(Object.hasOwn(data,'roomName')){
           if(code||quick||data.mode==='training')return error(400,'invalid_room_name');
           roomName=parseRoomName(data.roomName);
+if(roomName&&!nickAllowed(roomName))return error(400,'invalid_room_name');
           if(roomName===null)return error(400,'invalid_room_name');
         }
         if(!roomAccessKinds.has(access)||(code&&Object.hasOwn(data,'roomAccess'))||
@@ -217,7 +219,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
            req.headers[wideHeader]!=='1'||!wideTrainingRequest(req)))return error(400,'invalid_practice');
         if(quick&&code)return error(400,'quick_code_not_allowed');
         if(quick&&maxPlayers<2)return error(503,'quick_unavailable');
-        const nick=nickOf(data.nick)||'Змейка';
+        const nick=cleanNick(nickOf(data.nick))||'Змейка';
         let room, identity;
         if(code){
           if(!codeRe.test(code))return error(400,'invalid_room');

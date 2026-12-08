@@ -22,9 +22,10 @@ test('таблица лидеров: победы, лучший счёт, пер
   const accounts=createAccounts({dbPath});
   try{
     const db=new DatabaseSync(dbPath);
-    const add=db.prepare('INSERT INTO accounts(name,name_key,salt,verifier,balance,created_at) VALUES(?,?,?,?,?,?)');
-    const alice=Number(add.run('Alice','alice','s','v',0,0).lastInsertRowid);
-    const bob=Number(add.run('Bob','bob','s','v',0,0).lastInsertRowid);
+    const add=db.prepare('INSERT INTO accounts(name,name_key,salt,verifier,balance,created_at,display_name,display_key) VALUES(?,?,?,?,?,?,?,?)');
+    // логины alice_login/bob_login в таблице не видны — только игровые имена
+    const alice=Number(add.run('alice_login','alice_login','s','v',0,0,'Alice','alice').lastInsertRowid);
+    const bob=Number(add.run('bob_login','bob_login','s','v',0,0,'Bob','bob').lastInsertRowid);
     const final=db.prepare('INSERT INTO match_finals(id,payload,time) VALUES(?,?,?)');
     const now=Date.now();
     const match=(id,arena,time,rows)=>final.run(id,JSON.stringify({matchId:id,arena,cause:'time',

@@ -19,6 +19,7 @@ import {makeSqliteClanCupConsentStore} from './clan-cup-consent-store.mjs';
 import {makeSqliteClanCupProgressStore} from './clan-cup-progress-store.mjs';
 import {makeSqliteCupRoundWindows} from './clan-cup-window.mjs';
 import {makeClanCupChallengeDraft} from './clan-cup-challenge-draft.mjs';
+import {ensureDisplayName,makeProgress} from './progress.mjs';
 import {claimMatchAuthority} from './match-authority.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -72,7 +73,7 @@ export function createAccounts({dbPath=':memory:',durableSimulation=false,...opt
     throw error;
   }
 }
-function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessionRevocationEnabled=false,recoveryEnabled=false,accountExportEnabled=false,clansEnabled=false,clanScrimmageEnabled=false,clanTeamPlayEnabled=false,clanTeamHistoryEnabled=false,clanCupEnabled=false,clanCupConsentEnabled=false,clanCupPlayEnabled=false,clanCupReplayEnabled=false,clanCupDeadlineEnabled=false,clanCupWithdrawEnabled=false,clanCupDraftEnabled=false,tournamentSessionCookie=false,now=Date.now,onError=()=>{}},economy) {
+function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessionRevocationEnabled=false,recoveryEnabled=false,accountExportEnabled=false,clansEnabled=false,clanScrimmageEnabled=false,clanTeamPlayEnabled=false,clanTeamHistoryEnabled=false,clanCupEnabled=false,clanCupConsentEnabled=false,clanCupPlayEnabled=false,clanCupReplayEnabled=false,clanCupDeadlineEnabled=false,clanCupWithdrawEnabled=false,clanCupDraftEnabled=false,tournamentSessionCookie=false,progressEnabled=true,now=Date.now,onError=()=>{}},economy) {
   if(tournamentSessionCookie===true&&(!clanCupDraftEnabled||!authority||secureCookies||publicOrigin))
    throw Error('tournament_cookie_requires_owned_local_cup');
   const accountCookie=tournamentSessionCookie===true?'snake_tournament_session':COOKIE;
@@ -128,6 +129,7 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
+    if(progressEnabled)ensureDisplayName(db);
   const lifecycle=authority?makeMatchLifecycle(db):null;
   const owner=lifecycle?randomUUID():null;
   if(lifecycle)lifecycle.markAbandoned(owner);
@@ -191,7 +193,7 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
   // snake-upgrade-2026-12: public leaderboard from settled ordinary timed matches only.
 // Guests, quick, training and free arena never create match_finals awards.
 // A solo round can be won by its only player, so wins need 2+ participants.
-const leaderboardStmt=db.prepare(`
+const leaderboardStmt=progressEnabled?db.prepare(`
 WITH seats AS (
 SELECT json_extract(aw.value,'$.userId') AS account_id,json_extract(aw.value,'$.seat') AS seat,
 json_array_length(m.payload,'$.ranking') AS players,m.payload AS payload
@@ -203,11 +205,11 @@ SELECT s.account_id,s.players,
 (SELECT json_extract(r.value,'$.rank') FROM json_each(s.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=s.seat) AS place
 FROM seats s WHERE s.seat IS NOT NULL
 )
-SELECT a.name AS name,COUNT(*) AS matches,
+SELECT COALESCE(a.display_name,'Игрок '||a.id) AS name,COUNT(*) AS matches,
 SUM(CASE WHEN placed.place=1 AND placed.players>=2 THEN 1 ELSE 0 END) AS wins,
 MAX(COALESCE(placed.score,0)) AS best,SUM(COALESCE(placed.score,0)) AS food
 FROM placed JOIN accounts a ON a.id=placed.account_id
-GROUP BY a.id ORDER BY wins DESC,best DESC,food DESC,a.name_key LIMIT 20`);
+GROUP BY a.id ORDER BY wins DESC,best DESC,food DESC,a.name_key LIMIT 20`):null;
 const leaderboardPeriods={day:DAY,week:7*DAY,all:null};
 const leaderboardCache=new Map();
 function leaderboard(rawUrl){
@@ -230,6 +232,7 @@ const txn = fn => {
     try {const value=fn(); db.exec('COMMIT'); return value;}
     catch (error) { db.exec('ROLLBACK'); throw error; }
   };
+    const progress=progressEnabled?makeProgress({db,now,fail,txn,readJson,reply,requireUser,onRename:()=>leaderboardCache.clear()}):null;
   const clans=clansEnabled===true?makeSqliteClans(db,{now,fail,writeTransaction:txn}):null;
   if(clanScrimmageEnabled===true&&!clans)throw Error('clan_challenges_require_clans');
   const scrimmage=clanScrimmageEnabled===true?makeSqliteClanScrimmage(db,{now,fail,writeTransaction:txn}):null;
@@ -612,14 +615,19 @@ const txn = fn => {
         });
         reply(res,200,{ok:true},{'Set-Cookie':cookie(null)});
       }
-      else if (method==='GET' && path==='/api/account/me') reply(res,200,profile(requireUser(req).id));
+      else if (method==='GET' && path==='/api/account/me') {
+        const user=profile(requireUser(req).id);
+        const withDisplay=progress&&req.headers['x-snake-profile-display-name']==='1';
+        reply(res,200,withDisplay?{...user,displayName:progress.displayName(user.id)}:user);
+      }
       else if (method==='GET' && path==='/api/account/history') {
         const {id}=requireUser(req);
         reply(res,200,history(id,req.url),{'X-Snake-Account-Id':String(id)});
       }
       else if (method==='GET' && path==='/api/account/matches' && lifecycle) reply(res,200,{matches:recoverTimedMatches(requireUser(req).id)});
-      else if (method==='GET' && path==='/api/account/leaderboard') reply(res,200,leaderboard(req.url));
-else if (method==='GET' && path==='/api/account/catalog') reply(res,200,{items:CATALOG});
+      else if (leaderboardStmt&&method==='GET' && path==='/api/account/leaderboard') reply(res,200,leaderboard(req.url));
+      else if (progress?.owns(path)) await progress.handle(req,res,path,method);
+      else if (method==='GET' && path==='/api/account/catalog') reply(res,200,{items:CATALOG});
       else if (method==='POST' && path==='/api/account/buy') {
         requireUser(req);
         const data=await readJson(req), {id}=requireUser(req);

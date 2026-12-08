@@ -12,9 +12,9 @@ test('shop views are read-only and use confirmed ownership and balance',()=>{
  const owned=Object.freeze(['mint']);
  assert.equal(filter(CATALOG,owned,100,'all'),CATALOG);
  assert.deepEqual(ids(filter(CATALOG,owned,0,'owned')),['mint']);
- assert.deepEqual(ids(filter(CATALOG,owned,90,'affordable')),['lagoon','amber','rose']);
+ assert.deepEqual(ids(filter(CATALOG,owned,90,'affordable')),['lagoon','amber','rose','lime']);
  assert.deepEqual(ids(filter(CATALOG,owned,59,'affordable')),[]);
- assert.deepEqual(ids(filter(CATALOG,[],100,'affordable')),['mint','sunset','lagoon','amber','rose']);
+ assert.deepEqual(ids(filter(CATALOG,[],100,'affordable')),['mint','sunset','lagoon','amber','rose','lime']);
  assert.deepEqual(ids(filter(CATALOG,[],100,'owned')),[]);
 });
 

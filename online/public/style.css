@@ -586,6 +586,8 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
 #join #room-directory .room-directory-body{margin:8px 0 0}
 .arcade-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #42616a;gap:4px;padding-top:1px}
 .arcade-links:has(>a){grid-template-columns:repeat(4,minmax(0,1fr))}
+.arcade-links:has(>a[href="/progress"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:480px){.arcade-links:has(>a[href="/progress"]){grid-template-columns:repeat(3,minmax(0,1fr))}}
 .arcade-links a{display:grid;place-items:center;text-align:center;text-decoration:none;min-height:44px}
 .arcade-links a:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .arcade-links button,.arcade-links a{border:0;background:none;color:#e2e8ee;font-size:.74rem;min-width:0;padding:4px;overflow-wrap:anywhere}
