@@ -1,0 +1,50 @@
+<section id="clans" aria-labelledby="clan-title" hidden>
+  <h2 id="clan-title" tabindex="-1">Кланы</h2>
+  <p class="reward-note">Клан объединяет игроков. Он не даёт бонусов в бою и не влияет на монеты.</p>
+  <p id="clan-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="clan-empty" hidden>
+    <p>Ты пока не в клане. Создай свой или прими приглашение.</p>
+    <form id="clan-create" method="dialog" autocomplete="off">
+      <label>Название клана (3–32 символа)<input name="name" minlength="3" maxlength="32" required></label>
+      <label>Тег клана (2–6 латинских букв или цифр)<input name="tag" pattern="[a-zA-Z0-9]{2,6}" minlength="2" maxlength="6" autocapitalize="characters" spellcheck="false" required></label>
+      <button type="submit">Создать клан</button>
+    </form>
+  </div>
+  <div id="clan-current" hidden>
+    <p id="clan-name"></p>
+    <h3 id="clan-members-title">Состав клана</h3>
+    <label id="clan-members-filter" hidden>Найти участника
+      <input id="clan-members-query" type="search" maxlength="24" autocomplete="off" spellcheck="false" aria-controls="clan-members">
+    </label>
+    <p id="clan-members-filter-note" role="status" hidden></p>
+    <ul id="clan-members" aria-labelledby="clan-members-title"></ul>
+    <form id="clan-invite" method="dialog" autocomplete="off" hidden>
+      <label>Имя аккаунта игрока<input name="username" maxlength="24" pattern="[a-zA-Z0-9_]{3,24}" autocapitalize="off" spellcheck="false" required></label>
+      <button type="submit">Пригласить в клан</button>
+    </form>
+    <button id="clan-leave" type="button" class="secondary" aria-haspopup="dialog" hidden>Покинуть клан</button>
+  </div>
+  <div id="clan-invitation-panel" hidden>
+    <h3 id="clan-invitation-title" tabindex="-1">Приглашения в кланы</h3>
+    <p id="clan-invitation-empty">Пока приглашений нет.</p>
+    <ul id="clan-invitations" aria-labelledby="clan-invitation-title"></ul>
+  </div>
+  <button id="clan-refresh" type="button" class="secondary">Обновить кланы</button>
+  <dialog id="clan-leave-dialog" aria-labelledby="clan-leave-title" aria-describedby="clan-leave-description">
+    <h2 id="clan-leave-title">Покинуть клан?</h2>
+    <p id="clan-leave-description">Тебя больше не будет в составе клана. Чтобы вернуться, понадобится новое приглашение.</p>
+    <div class="actions">
+      <button id="clan-leave-cancel" type="button" class="secondary" autofocus>Остаться</button>
+      <button id="clan-leave-accept" type="button">Покинуть клан</button>
+    </div>
+  </dialog>
+  <dialog id="clan-roster-confirm" aria-labelledby="clan-roster-title" aria-describedby="clan-roster-description">
+    <h2 id="clan-roster-title"></h2>
+    <p id="clan-roster-description"></p>
+    <div class="actions">
+      <button id="clan-roster-cancel" type="button" class="secondary" autofocus>Отмена</button>
+      <button id="clan-roster-accept" type="button"></button>
+    </div>
+  </dialog>
+</section>
+<script src="/clans-ui.mjs" type="module"></script>

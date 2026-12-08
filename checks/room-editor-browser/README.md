@@ -1,0 +1,1 @@
+From the candidate: `SNAKE_QA_BROWSER=/path/to/chromium python checks/room-editor-browser/run.py . 320`. Set `SNAKE_QA_ENGINE=webkit` and use the WPE WebKit launcher for a second engine. The test focuses real controls on an owned loopback server and makes no admission until explicit Create. Heading focus is not a measurement of a physical phone keyboard.

@@ -1,0 +1,18 @@
+#clan-scrimmage{min-width:0;overflow-wrap:anywhere}
+#clan-scrimmage :is(h2,h3){margin:0 0 .45rem;font-size:1.04rem;line-height:1.3}
+#clan-scrimmage-title:focus-visible{outline:2px solid #fff4bc;outline-offset:3px}
+#clan-scrimmage form,#clan-scrimmage .actions{margin-top:8px}
+#clan-scrimmage :is(input,select){width:100%;min-width:0;min-height:44px;font:inherit;font-size:1rem}
+#clan-scrimmage select{padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#0d1d21;color:var(--fg)}
+#clan-scrimmage select:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#clan-scrimmage .scrimmage-lineup-fields,#clan-scrimmage .scrimmage-players{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px}
+#clan-scrimmage .scrimmage-players>div{min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:#13292b}
+#clan-scrimmage .scrimmage-players h3{margin:0;font-size:.88rem}
+#clan-scrimmage .scrimmage-players ul{list-style:none;padding:0;margin:6px 0 0}
+#clan-scrimmage .scrimmage-players ul:empty{margin:0}
+#clan-scrimmage .scrimmage-players p{margin:6px 0 0}
+#clan-scrimmage .scrimmage-opponent{color:#d9f5e5;font-weight:720}
+#clan-scrimmage button[aria-disabled=true]{opacity:.64;cursor:default}
+#clan-scrimmage-cancel-dialog{width:min(calc(100% - 24px),410px);max-height:calc(100% - 24px);overflow:auto;border:1px solid #629084;border-radius:12px;padding:14px;background:#172e31;color:#eff8f5}
+#clan-scrimmage-cancel-dialog::backdrop{background:#071012c7}
+#clan-scrimmage-cancel-accept{background:#ffd287;color:#292014}

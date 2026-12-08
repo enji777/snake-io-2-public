@@ -1,0 +1,5 @@
+# Local browser evidence: reviewed queue retry on native PostgreSQL
+
+Run with a local Chromium executable in `CHROMIUM` and Python Playwright, using the checked-in candidate after installing the locked fixture npm dependencies in `accounts/postgres-lab`. Run `python checks/dev22-actual-browser/run.py`.
+
+This private, short-lived rehearsal starts its own loopback TLS listener and native disposable PostgreSQL instance, seeds two invented receipts, and deletes the temporary environment on exit. Separately scoped session cookies can view or act. UI cancellation abandons the current unused intent. Wrong origin, session, receipt, generation and read-only scope cannot authorize confirmation. A deliberate application-side dropped acknowledgement after the real SQL transaction is recovered by the same browser session with exact readback. An ordinary game worker uses the unchanged payout path, once. This does not start the public game, alter any hosted data, mount an app operator endpoint, or reproduce actual internet packet loss.

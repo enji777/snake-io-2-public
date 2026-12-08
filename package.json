@@ -1,0 +1,13 @@
+{
+  "name": "snake-io-2-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Единая локальная игра Змейка.io: быстрые матчи, тренировка, профиль и скины",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node launcher.mjs",
+    "test": "node --test \"accounts/*.test.mjs\" \"online/test/*.test.mjs\" \"tests/*.test.mjs\" \"tests/*.test.cjs\" \"staging/*.test.mjs\"",
+    "test:postgres": "node --test accounts/postgres-lab/acceptance.test.mjs accounts/postgres-lab/compatibility.test.mjs accounts/postgres-lab/lifecycle.test.mjs accounts/postgres-lab/pool-lifecycle.test.mjs accounts/postgres-lab/match-authority.test.mjs"
+  }
+}

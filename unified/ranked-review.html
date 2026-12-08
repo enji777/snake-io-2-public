@@ -1,0 +1,27 @@
+<link rel="stylesheet" href="/ranked-review.css">
+<section id="ranked-review" aria-labelledby="ranked-review-title" hidden>
+  <h3 id="ranked-review-title" tabindex="-1">Обращение по дуэли</h3>
+  <p class="mode-note">Обращение закрытое: соперник его не увидит. Отправка не меняет итог матча и рейтинг.</p>
+  <p id="ranked-review-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true"></p>
+  <form id="ranked-review-form" method="dialog" autocomplete="off" hidden>
+    <fieldset id="ranked-review-reasons">
+      <legend>Причина обращения</legend>
+      <label><input type="radio" name="reason" value="connection" required>Проблема со связью</label>
+      <label><input type="radio" name="reason" value="result" required>Спорный результат</label>
+      <label><input type="radio" name="reason" value="conduct" required>Поведение соперника</label>
+    </fieldset>
+    <div class="join-actions">
+      <button id="ranked-review-submit" type="submit">Отправить на рассмотрение</button>
+    </div>
+  </form>
+  <div id="ranked-review-ticket" aria-labelledby="ranked-review-ticket-title" hidden>
+    <h4 id="ranked-review-ticket-title" tabindex="-1">На рассмотрении</h4>
+    <p id="ranked-review-ticket-reason" class="mode-note"></p>
+    <p class="mode-note">Зарегистрировано: <time id="ranked-review-ticket-date"></time></p>
+    <p id="ranked-review-ticket-decision" class="mode-note" hidden></p>
+    <p id="ranked-review-ticket-updated" class="mode-note" hidden>Статус обновлён: <time id="ranked-review-ticket-resolved"></time></p>
+  </div>
+  <div class="join-actions">
+    <button id="ranked-review-refresh" type="button" class="secondary" aria-describedby="ranked-review-status">Обновить статус обращения</button>
+  </div>
+</section>

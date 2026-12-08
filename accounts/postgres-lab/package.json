@@ -1,0 +1,12 @@
+{
+  "name": "snake-postgres-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test acceptance.test.mjs compatibility.test.mjs lifecycle.test.mjs pool-lifecycle.test.mjs match-authority.test.mjs"
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "8.23.1"
+  }
+}

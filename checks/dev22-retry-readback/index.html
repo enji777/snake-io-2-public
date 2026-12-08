@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет подтверждения повтора</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/browser.js"></script>
+</head>
+<body>
+<main>
+<h1>Проверка подтверждения повтора</h1>
+<p>Учебный макет. Серверный запрос, очередь и баланс не изменяются.</p>
+<label for="case">Сценарий</label>
+<select id="case">
+<option value="committed">Подтверждён новый запрос</option>
+<option value="recorded">Запрос подтверждён ранее</option>
+<option value="settled">Отклонён: уже обработано</option>
+<option value="notBlocked">Отклонён: нет блокировки</option>
+<option value="lost">Потерян ответ</option>
+<option value="unknown">Подтверждение недоступно</option>
+</select>
+<button id="preview" type="button">Проверить на макете</button>
+<section id="result" aria-labelledby="heading" hidden>
+<h2 id="heading" tabindex="-1">Что известно</h2>
+<p id="progress" role="status" aria-live="polite"></p>
+<dl>
+<dt>Решение по запросу</dt>
+<dd id="command"></dd>
+<dt>Состояние записи сейчас</dt>
+<dd id="event"></dd>
+</dl>
+<p>Подтверждение повтора не означает, что награда начислена.</p>
+<button id="readback" type="button" hidden>Прочитать подтверждение</button>
+</section>
+</main>
+<dialog id="confirm" aria-labelledby="dialog-title" aria-describedby="dialog-copy">
+<h2 id="dialog-title">Проверить сценарий?</h2>
+<p id="dialog-copy">Это только имитация. Ничего не будет отправлено на сервер.</p>
+<form method="dialog" id="choice">
+<button id="cancel" type="button" autofocus>Отмена</button>
+<button id="accept" type="submit">Подтвердить имитацию</button>
+</form>
+<p id="confirm-progress" role="status" tabindex="-1"></p>
+</dialog>
+</body>
+</html>

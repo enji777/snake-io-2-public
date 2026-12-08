@@ -1,0 +1,37 @@
+<link rel="stylesheet" href="/ranked-board.css">
+<details id="ranked-board" class="quick-lesson">
+  <summary id="ranked-board-heading">Таблица лидеров · локальная проверка</summary>
+  <div class="room-directory-body">
+    <p class="mode-note">В таблице показываются только выбранные игроками псевдонимы, после 10 рейтинговых матчей сезона.</p>
+    <p id="ranked-board-season" class="mode-note" hidden></p>
+    <p id="ranked-board-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true"></p>
+    <ol id="ranked-board-rows" aria-label="Места в рейтинге" tabindex="-1" hidden></ol>
+    <div class="join-actions">
+      <button id="ranked-board-prev" type="button" class="secondary" aria-controls="ranked-board-rows" hidden>Предыдущая страница</button>
+      <button id="ranked-board-next" type="button" class="secondary" aria-controls="ranked-board-rows" hidden>Следующая страница</button>
+      <button id="ranked-board-refresh" type="button" class="secondary" aria-describedby="ranked-board-status">Обновить таблицу</button>
+    </div>
+    <form id="ranked-board-alias-form" aria-labelledby="ranked-board-alias-title" method="dialog" autocomplete="off" hidden>
+      <h3 id="ranked-board-alias-title">Твоё имя в таблице</h3>
+      <p class="mode-note">Псевдоним будет виден другим участникам таблицы. Имя аккаунта здесь не используется.</p>
+      <p class="mode-note" id="ranked-board-alias-current"></p>
+      <label for="ranked-board-alias">Псевдоним (3–24 символа)
+        <input id="ranked-board-alias" name="displayName" maxlength="48" autocomplete="off" spellcheck="false" aria-describedby="ranked-board-alias-help" required>
+      </label>
+      <p class="mode-note" id="ranked-board-alias-help">Буквы, цифры, пробелы, дефис и подчёркивание. Придумай имя, отличное от логина.</p>
+      <div class="join-actions">
+        <button id="ranked-board-alias-save" type="submit">Сохранить псевдоним</button>
+        <button id="ranked-board-alias-withdraw" type="button" class="secondary" aria-haspopup="dialog" hidden>Скрыть себя из таблицы</button>
+      </div>
+    </form>
+  </div>
+  <dialog id="ranked-board-withdraw-dialog" aria-labelledby="ranked-board-withdraw-title" aria-describedby="ranked-board-withdraw-description">
+    <h3 id="ranked-board-withdraw-title">Убрать псевдоним?</h3>
+    <p id="ranked-board-withdraw-description">Твоё имя исчезнет из текущей таблицы. Рейтинг и матчи сохранятся.</p>
+    <div class="join-actions">
+      <button id="ranked-board-withdraw-cancel" type="button" class="secondary" autofocus>Оставить</button>
+      <button id="ranked-board-withdraw-accept" type="button">Убрать псевдоним</button>
+    </div>
+  </dialog>
+</details>
+<script src="/ranked-board.mjs" type="module"></script>

@@ -1,0 +1,11 @@
+:root{color-scheme:dark;font:1rem system-ui;background:#102019;color:#edf9ed}
+body{margin:0}
+main{box-sizing:border-box;max-width:38rem;margin:auto;padding:1rem}
+h1,h2,dd,p{overflow-wrap:anywhere}
+label,select,button{display:block}
+select,button{box-sizing:border-box;max-width:100%;min-height:44px;margin:.45rem 0;font:inherit}
+button,select{padding:.45rem .7rem;white-space:normal}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid #d5ef91;outline-offset:3px}
+dd{margin:0 0 .7rem;font-weight:bold}
+dialog{box-sizing:border-box;width:min(30rem,calc(100% - 1.5rem));max-height:calc(100% - 1.5rem);overflow:auto}
+[hidden]{display:none}

@@ -1,0 +1,20 @@
+<details class="quick-lesson" id="ranked-lobby" open>
+  <summary id="ranked-heading">Рейтинговая дуэль · локальная проверка</summary>
+  <div class="room-directory-body">
+    <p class="mode-note">Ночной биом, 1 на 1. Последний выживший побеждает, а если оба дожили до конца, решает счёт. Монеты и опыт не выдаются.</p>
+    <p id="ranked-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true">Проверяю доступ к рейтингу…</p>
+    <p id="ranked-progress" class="mode-note" hidden></p>
+    <p id="ranked-rating" class="mode-note" hidden></p>
+    <p id="ranked-time" class="mode-note" role="timer" aria-live="off" hidden></p>
+    <p id="ranked-quick-note" class="mode-note" hidden>Можно продолжить поиск или отменить его и перейти к кнопке быстрого матча.</p>
+    <div class="join-actions">
+      <button id="ranked-login" type="button" class="secondary" hidden>Войти в аккаунт</button>
+      <button id="ranked-enqueue" type="button" hidden>Найти рейтинговый матч</button>
+      <button id="ranked-ready" type="button" hidden>Подтвердить готовность</button>
+      <button id="ranked-cancel" type="button" class="secondary" hidden>Отменить поиск</button>
+      <button id="ranked-quick" type="button" class="secondary" hidden>Отменить поиск и показать быстрый матч</button>
+      <button id="ranked-refresh" type="button" class="secondary" aria-describedby="ranked-status">Обновить статус</button>
+    </div>
+  </div>
+</details>
+<script src="/ranked-lobby.mjs" type="module"></script>

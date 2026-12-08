@@ -1,0 +1,72 @@
+.shell-account{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 0;min-width:0}
+.shell-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.shell-identity>div{min-width:0}.shell-identity strong{display:block;color:#eff8f5;overflow-wrap:anywhere;line-height:1.2}
+.shell-identity span:not(.shell-avatar){display:block;font-size:.76rem;color:#adc8bf;line-height:1.3;margin-top:3px;overflow-wrap:anywhere}
+.shell-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid #577f6e;border-radius:12px;background:#224637;color:#b9f4c8;font-weight:900}
+.shell-wallet{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-shrink:0}
+#shell-balance{color:#ffda90;font-size:.86rem;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+#shell-account-button{font-size:.8rem;min-height:44px;background:#1a3333;border-color:#41655b}
+.shell-status:empty{display:none}.shell-status{font-size:.78rem;color:#ffd287;margin:5px 0 0}
+.shell-reward-note{font-size:.8rem;line-height:1.5;color:#bed3c9;margin:14px 0}
+.shell-classic-choice{display:grid;gap:6px;border-top:1px solid #34514d;margin:15px 0 0;padding-top:14px}
+.shell-classic-choice button{width:100%;background:#142c2e;border-color:#42645e;font-size:.86rem;white-space:normal}
+.shell-classic-choice small{font-size:.73rem;color:#a8c0b9;text-align:center}
+.shell-dialog{padding:0;border:1px solid #52786c;border-radius:18px;background:#0c171a;color:#eff8f5;width:min(680px,calc(100vw - 24px));height:min(820px,calc(100dvh - 24px));max-width:none;max-height:none;overflow:hidden;box-shadow:0 24px 80px #0009}
+.shell-dialog[open]{display:flex;flex-direction:column}
+.shell-dialog::backdrop{background:#041015dc;backdrop-filter:blur(5px)}
+.shell-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #34514f;flex-shrink:0}
+.shell-dialog-heading p{margin:0 0 4px;color:#aaf1ba;letter-spacing:.13em;font:800 .66rem ui-monospace,monospace}
+.shell-dialog-heading h2{margin:0;font-size:1.1rem;line-height:1.2;letter-spacing:-.02em}
+.shell-dialog-heading button{flex-shrink:0;min-height:44px;font-size:.82rem;background:#20373a;color:#eff8f5}
+.shell-dialog iframe{display:block;flex:1 1 auto;width:100%;height:100%;min-height:0;border:0;background:#0c171a}
+.shell-dialog-classic{width:min(1200px,calc(100vw - 20px));height:calc(100dvh - 20px)}
+body.shell-modal-open{overflow:hidden}
+@media(max-width:480px){
+  .shell-account{gap:7px;align-items:flex-start;padding-top:10px}.shell-identity{gap:7px;align-items:flex-start}.shell-avatar{width:30px;height:34px;flex-basis:30px;border-radius:9px;font-size:.85rem}
+  .shell-identity strong{font-size:.86rem}.shell-identity span:not(.shell-avatar){font-size:.68rem;max-width:170px}
+  .shell-wallet{gap:5px;flex-direction:column;align-items:flex-end}#shell-account-button{padding:6px 9px;font-size:.73rem}#shell-balance{font-size:.76rem}
+  .shell-dialog{width:calc(100vw - 12px);height:calc(100dvh - 12px);border-radius:13px}.shell-dialog-heading{padding:10px;gap:8px}.shell-dialog-heading h2{font-size:1rem}
+  .shell-dialog-heading button{padding:7px 10px}.shell-dialog-classic{width:100vw;height:100dvh;border-radius:0}
+}
+@media(prefers-reduced-motion:reduce){.shell-dialog::backdrop{backdrop-filter:none}}
+
+/* The profile can open over a finished game on a notched touch screen.
+   Fit the outer dialog to the safe rectangle; its iframe already scrolls. */
+#shell-profile{
+  --profile-gutter:12px;
+  --profile-top:calc(var(--profile-gutter) + env(safe-area-inset-top,0px) + var(--profile-visual-top,0px));
+  --profile-right:calc(var(--profile-gutter) + env(safe-area-inset-right,0px));
+  --profile-bottom:calc(var(--profile-gutter) + env(safe-area-inset-bottom,0px) + var(--profile-visual-bottom,0px));
+  --profile-left:calc(var(--profile-gutter) + env(safe-area-inset-left,0px));
+  position:fixed;
+  inset:var(--profile-top) var(--profile-right) var(--profile-bottom) var(--profile-left);
+  width:min(680px,calc(100vw - var(--profile-left) - var(--profile-right)));
+  height:min(820px,calc(100dvh - var(--profile-top) - var(--profile-bottom)));
+}
+@media(max-width:480px){#shell-profile{--profile-gutter:6px}}
+
+.shell-access-link:not([hidden]){display:inline-flex;align-items:center;min-height:44px;color:#b9f4d0;text-underline-offset:3px}
+
+/* Classic's close control belongs to the outer shell, not its iframe.
+   Keep the whole dialog in the device safe rectangle during live rotation. */
+#shell-classic{
+  --classic-gutter:10px;
+  --classic-top:calc(var(--classic-gutter) + env(safe-area-inset-top,0px));
+  --classic-right:calc(var(--classic-gutter) + env(safe-area-inset-right,0px));
+  --classic-bottom:calc(var(--classic-gutter) + env(safe-area-inset-bottom,0px));
+  --classic-left:calc(var(--classic-gutter) + env(safe-area-inset-left,0px));
+  position:fixed;
+  inset:var(--classic-top) var(--classic-right) var(--classic-bottom) var(--classic-left);
+  width:min(1200px,calc(100vw - var(--classic-left) - var(--classic-right)));
+  height:calc(100dvh - var(--classic-top) - var(--classic-bottom));
+}
+@media(max-width:480px){#shell-classic{--classic-gutter:0px}}
+
+main:has(>#lobby:not([hidden]))>header .shell-account{min-width:44px;padding:0;gap:0;align-items:center}
+main:has(>#lobby:not([hidden]))>header .shell-identity{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+main:has(>#lobby:not([hidden]))>header .shell-wallet{align-items:flex-end;gap:2px}
+main:has(>#lobby:not([hidden]))>header #shell-account-button{font-size:0;min-width:44px;min-height:44px;max-width:min(38vw,180px);overflow:hidden;
+  padding:5px 10px;border-radius:20px;color:#effaff;border-color:#58777f;background:#102a31}
+main:has(>#lobby:not([hidden]))>header #shell-account-button::before{content:'◉ ' attr(data-arcade-label);display:block;
+  font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main:has(>#lobby:not([hidden]))>header #shell-balance{max-width:38vw;overflow:hidden;text-overflow:ellipsis}

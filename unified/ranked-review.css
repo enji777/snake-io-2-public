@@ -1,0 +1,10 @@
+#ranked-review{margin:12px 0;padding:clamp(10px,3vw,16px);min-width:0;border:1px solid #41655b;border-radius:10px;background:#172e31;overflow-wrap:anywhere}
+#ranked-review :is(h3,h4){margin:0 0 .45rem;font-size:1rem;line-height:1.3}
+#ranked-review p.mode-note{margin:5px 0}
+#ranked-review-form{margin:8px 0;gap:6px}
+#ranked-review-reasons{min-width:0;margin:0;padding:4px 8px 8px;display:grid;gap:4px;border:1px solid #41655b;border-radius:8px}
+#ranked-review-reasons label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px;font-size:.86rem}
+#ranked-review-reasons label input{min-height:0;width:1em;height:1em;flex:none;margin:0}
+#ranked-review button[aria-disabled=true]{opacity:.64;cursor:default}
+#ranked-review-ticket{margin:8px 0;padding:8px;border:1px solid #5b8076;border-radius:8px;background:#1a3b3d}
+#ranked-review :is(h3,h4):focus-visible{outline:2px solid #fff4bc;outline-offset:3px}

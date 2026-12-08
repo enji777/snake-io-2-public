@@ -1,0 +1,131 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+const client=await readFile(new URL('../public/client.js',import.meta.url),'utf8');
+
+test('only strict booleans are persisted and OS motion preference cannot be overridden',()=>{
+ const desired=new Map([['snake.preferences.v1','{"reduce":"yes","left":true,"lightRender":"yes","frameDetail":"yes","touchAim":"yes","token":"ignore me"}']]);
+ const handlers={};
+ const elem=id=>({id,checked:false,addEventListener(type,run){handlers[id+type]=run;}});
+ const boost={id:'boost'},telemetry={id:'telemetry'},bar={firstElementChild:telemetry,lastElementChild:boost,
+  prepend(){this.firstElementChild=boost;this.lastElementChild=telemetry;},
+  append(){this.firstElementChild=telemetry;this.lastElementChild=boost;}};
+ boost.parentElement=bar;
+ const elements={'pref-reduce':elem('reduce'),'pref-left':elem('left'),'pref-light-render':elem('light'),'pref-frame-detail':elem('detail'),'pref-touch-aim':elem('touch'),boost};
+ const reduced={matches:true,addEventListener(type,run){handlers['motion'+type]=run;}};
+ let quiet=false;
+ const scope={session:null,resetFrameTiming(){},reduced,$:id=>elements[id],localStorage:{getItem:key=>desired.get(key),setItem:(k,v)=>desired.set(k,v)},
+ document:{documentElement:{toggleAttribute(key,enabled){assert.equal(key,'data-snake-quiet');quiet=enabled;}}}};
+ runInNewContext(client.slice(client.indexOf('const preferencesKey='),client.indexOf('function focusArena(')),scope);
+ assert.equal(elements['pref-reduce'].checked,false);
+ assert.equal(elements['pref-left'].checked,true);
+ assert.equal(elements['pref-light-render'].checked,false);
+ assert.equal(elements['pref-frame-detail'].checked,false);
+ assert.equal(elements['pref-touch-aim'].checked,false);
+ assert.equal(quiet,true);assert.equal(bar.firstElementChild,boost);
+ reduced.matches=false;handlers.motionchange();assert.equal(quiet,false);
+ elements['pref-reduce'].checked=true;elements['pref-left'].checked=false;handlers.reducechange();
+ assert.equal(quiet,true);assert.equal(bar.lastElementChild,boost);
+ const stored=JSON.parse(desired.get('snake.preferences.v1'));
+ assert.deepEqual(stored,{reduce:true,left:false,lightRender:false,frameDetail:false,touchAim:false});
+ elements['pref-light-render'].checked=true;handlers.lightchange();
+ assert.deepEqual(JSON.parse(desired.get('snake.preferences.v1')),{reduce:true,left:false,lightRender:true,frameDetail:false,touchAim:false});
+ elements['pref-frame-detail'].checked=true;handlers.detailchange();
+ assert.equal(JSON.parse(desired.get('snake.preferences.v1')).frameDetail,true);
+ elements['pref-touch-aim'].checked=true;handlers.touchchange();
+ assert.equal(JSON.parse(desired.get('snake.preferences.v1')).touchAim,true);
+});
+
+test('keyboard controls do not intercept native fields and release on UI focus',()=>{
+ const events={},doc={},canvas={},body={},boost={},nativeControl={},sync=[],angles=[];
+ const scope={canvas,boostControl:boost,document:Object.assign(doc,{body,addEventListener:(name,fn)=>events['doc'+name]=fn}),
+  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{},roundPlaying:()=>true,boostKeys:new Set(),keys:new Set(),steeringSource:null,
+  syncBoostInput:()=>sync.push([...scope.boostKeys]),setAngle:v=>angles.push(v),
+  $:()=>null,clearGameInput(){scope.boostKeys.clear();scope.keys.clear();sync.push([]);}};
+ runInNewContext(client.slice(client.indexOf('const directions='),client.indexOf('function aim(')),scope);
+ const event=(code,target)=>({code,target,prevented:false,preventDefault(){this.prevented=true;}});
+ const native=event('Space',nativeControl);events.keydown(native);assert.equal(native.prevented,false);
+ events.keydown(event('KeyA',nativeControl));assert.deepEqual(angles,[]);
+ const arena=event('Space',canvas);events.keydown(arena);assert.equal(arena.prevented,true);assert.deepEqual(sync.at(-1),['Space']);
+ events.docfocusin({target:nativeControl});assert.deepEqual(sync.at(-1),[]);
+ events.keydown(event('Enter',boost));assert.deepEqual(sync.at(-1),['Enter']);
+ events.keyup(event('Enter',boost));assert.deepEqual(sync.at(-1),[]);
+ events.keydown(event('ArrowRight',canvas));assert.equal(angles.at(-1),0);
+ events.keydown(event('ArrowUp',canvas));assert.equal(angles.at(-1),-Math.PI/4);
+ events.keydown(event('KeyD',canvas));assert.equal(angles.at(-1),-Math.PI/4);
+ events.keydown(event('KeyA',canvas));assert.equal(angles.at(-1),-Math.PI/2);
+ events.keyup(event('ArrowRight',canvas));assert.equal(angles.at(-1),-Math.PI/2);
+ events.keyup(event('KeyA',canvas));assert.equal(angles.at(-1),-Math.PI/4);
+ events.keyup(event('KeyD',canvas));assert.equal(angles.at(-1),-Math.PI/2);
+ events.keydown(event('KeyD',canvas));assert.equal(angles.at(-1),-Math.PI/4);
+ scope.steeringSource='pointer';
+ const old=angles.length;
+ events.keyup(event('KeyD',canvas));assert.equal(angles.length,old);assert.equal(scope.keys.has('KeyD'),false);
+ events.keydown(event('KeyD',canvas));assert.equal(scope.steeringSource,'keyboard');assert.equal(angles.at(-1),-Math.PI/4);
+ events.keyup(event('KeyD',canvas));assert.equal(angles.at(-1),-Math.PI/2);
+
+});
+
+test('either held keyboard boost key keeps boost active until the last release',()=>{
+ const events={},canvas={},boost={},body={},boostKeys=new Set(),sync=[];
+ const scope={canvas,boostControl:boost,document:{body,addEventListener(){}},
+  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,
+  roundPlaying:()=>true,boostKeys,keys:new Set(),syncBoostInput:()=>sync.push(boostKeys.size),
+  clearGameInput(){boostKeys.clear();},
+  $:()=>null};
+ runInNewContext(client.slice(client.indexOf('const directions='),client.indexOf('function aim(')),scope);
+ const event=(code,target=boost,repeat=false)=>({code,target,repeat,preventDefault(){}});
+ for(const first of ['Space','Enter']){
+  const last=first==='Space'?'Enter':'Space',start=sync.length;
+  events.keydown(event(first));events.keydown(event(first,boost,true));events.keydown(event(last));
+  events.keyup(event(first));events.keyup(event(last));
+  assert.deepEqual(sync.slice(start),[1,2,1,0]);
+ }
+ events.keydown(event('Enter',canvas));assert.equal(boostKeys.size,0);
+});
+
+test('blur cleanup releases captures from both controls before resetting boost',()=>{
+ const captured=[],keys=new Set(['ArrowLeft']);
+ let lessonInterrupts=0;
+ const control=label=>({hasPointerCapture:()=>true,releasePointerCapture:id=>captured.push([label,id])});
+ const scope={canvas:control('arena'),boostControl:control('boost'),keys,trackedPointer:3,boostPointer:7,boostKeys:new Set(['Space','Enter']),steeringSource:'keyboard',
+  hideTouchAim(){},lesson:{interrupt(){lessonInterrupts++;}},setBoost:value=>assert.equal(value,false)};
+ runInNewContext(client.slice(client.indexOf('function clearGameInput('),client.indexOf('const roundPlaying='))+'\nclearGameInput();',scope);
+ assert.deepEqual(captured,[['arena',3],['boost',7]]);
+ assert.equal(lessonInterrupts,1);
+ assert.deepEqual([scope.trackedPointer,scope.boostPointer],[null,null]);assert.equal(scope.boostKeys.size,0);assert.equal(keys.size,0);assert.equal(scope.steeringSource,null);
+});
+
+test('lighter graphics caps the backing resolution independently of layout and frame cadence',()=>{
+ const begin=client.indexOf('function presentationSize('),end=client.indexOf('function syncViewport(',begin);
+ const size=runInNewContext(client.slice(begin,end)+'\npresentationSize');
+ const rect={width:390,height:520};
+ const normal=size(rect,3,1024,false),light=size(rect,3,1024,true);
+ assert.equal(normal.width,780);assert.equal(normal.height,1040);
+ assert.equal(light.width,390);assert.equal(light.height,520);
+ assert.equal(light.width*light.height/ (normal.width*normal.height),.25);
+ assert.equal(size(rect,NaN,1024,false).width,390);
+ assert.equal(size({width:2000,height:2000},2,1024,false).height,1250);
+ assert.equal(size(rect,.8,1024,true).width,312);
+ assert.deepEqual(rect,{width:390,height:520});
+});
+
+test('touch marker is local, opt-in and clamped without claiming another finger',()=>{
+ const marker={hidden:true,style:{}};
+ const scope={touchAimMarker:marker,preferences:{touchAim:false},online:true,session:{},
+  trackedPointer:4,roundPlaying:()=>true};
+ const paint=runInNewContext(client.slice(client.indexOf('function hideTouchAim('),client.indexOf('function aim('))+'\npaintTouchAim',scope);
+ const rect={left:10,top:50,width:300,height:500},touch={pointerType:'touch',pointerId:4,clientX:149,clientY:180};
+ paint(touch,rect);assert.equal(marker.hidden,true);
+ scope.preferences.touchAim=true;
+ paint(touch,rect);
+ assert.equal(marker.hidden,false);
+ assert.equal(marker.style.transform,'translate3d(139px,130px,0) translate(-50%,-50%)');
+ paint({...touch,clientX:-15,clientY:900},rect);
+ assert.equal(marker.style.transform,'translate3d(19px,481px,0) translate(-50%,-50%)');
+ paint({...touch,pointerId:9},rect);assert.equal(marker.hidden,true);
+ paint({...touch,pointerType:'mouse'},rect);assert.equal(marker.hidden,true);
+ scope.online=false;
+ paint(touch,rect);assert.equal(marker.hidden,true);
+});

@@ -1,0 +1,472 @@
+const TAU=Math.PI*2;
+const FX_MS=420, MAX_FX=8;
+const gems=['#ffd051','#ff75a9','#66e4ff','#b68aff','#aaf263'];
+const palettes={
+  night:{center:'#27856f',middle:'#236b73',edge:'#333d68',dot:'#a2e8c052',
+    mark:'#b9f4d653',rim:'#75eac8',rimShadow:'#203b51',landmark:'#806cc6'},
+  ice:{center:'#559fc6',middle:'#417cc0',edge:'#334c93',dot:'#c9f0ff66',
+    mark:'#e3f7ff6b',rim:'#a9eaff',rimShadow:'#263f79',landmark:'#4ecdc4'}
+};
+export function drawArena(g,w,h,arena){
+  const ice=arena==='ice',tone=palettes[ice?'ice':'night'];
+  const light=g.createRadialGradient(w*.45,h*.45,35,w*.48,h*.50,Math.max(w,h)*.69);
+  light.addColorStop(0,tone.center);
+  light.addColorStop(.58,tone.middle);
+  light.addColorStop(1,tone.edge);
+  g.fillStyle=light;g.fillRect(0,0,w,h);
+
+  // The decoration is baked once into the arena cache. It never indicates
+  // a barrier, hazard or interactive power-up; only the outer rim is solid.
+  g.fillStyle=tone.landmark;g.globalAlpha=.16;g.beginPath();
+  g.ellipse(w*.14,h*.12,w*.27,h*.17,-.36,0,TAU);
+  g.ellipse(w*.85,h*.89,w*.31,h*.15,-.31,0,TAU);
+  g.fill();g.globalAlpha=1;
+  g.fillStyle=tone.dot;g.beginPath();
+  for(let y=28;y<h;y+=48){
+    for(let x=28;x<w;x+=48){
+      const size=((x+y)%5===0)?1.9:1.25;
+      g.moveTo(x+size,y);g.arc(x,y,size,0,TAU);
+    }
+  }
+  g.fill();
+  g.lineWidth=1.5;g.strokeStyle=tone.mark;g.beginPath();
+  if(ice){
+    for(let i=0;i<24;i++){
+      const x=19+i*127%(w-58),y=18+i*89%(h-38);
+      g.moveTo(x,y);g.lineTo(x+14,y+3);g.lineTo(x+35,y+15);
+      g.moveTo(x+14,y+3);g.lineTo(x+24,y-6);
+    }
+  }else{
+    for(let i=0;i<25;i++){
+      const x=24+i*127%(w-58),y=24+i*97%(h-52);
+      g.moveTo(x-3,y);g.lineTo(x,y+3);g.lineTo(x+3,y-3);
+    }
+  }
+  g.stroke();
+  g.lineWidth=8;g.strokeStyle=tone.rimShadow;g.strokeRect(4,4,w-8,h-8);
+  g.lineWidth=2.5;g.strokeStyle=tone.rim;g.strokeRect(5,5,w-10,h-10);
+  g.strokeStyle=ice?'#e4faff':'#ffe191';g.lineWidth=4;g.beginPath();
+  for(const [x,y,dx,dy] of [[6,6,1,1],[w-6,6,-1,1],[6,h-6,1,-1],[w-6,h-6,-1,-1]]){
+    g.moveTo(x+dx*30,y);g.lineTo(x,y);g.lineTo(x,y+dy*30);
+  }
+  g.stroke();
+}
+export function drawFood(g,food,w,h,tints=null){
+  g.clearRect(0,0,w,h);
+  const byTint=Array.from({length:gems.length},()=>[]);
+  // Build the shared silhouette and classify the pellets in one scan.
+  // Bucket order and input order within each color preserve overlap pixels.
+  g.fillStyle='#142238';g.beginPath();
+  let index=0;
+  for(const point of food){
+    const [x,y]=point,tint=tints?.[index++];
+    const color=Number.isInteger(tint)&&tint>=0&&tint<gems.length?tint:Math.abs((x|0)+(y|0)*7)%gems.length;
+    byTint[color].push(point);
+    g.moveTo(x+6.6,y);g.arc(x,y,6.6,0,TAU);
+  }
+  g.fill();
+  for(let i=0;i<gems.length;i++){
+    g.fillStyle=gems[i];g.beginPath();
+    for(const [x,y] of byTint[i]){
+      g.moveTo(x+5,y);g.arc(x,y,5,0,TAU);
+    }
+    g.fill();
+  }
+  g.fillStyle='#fffbecdd';g.beginPath();
+  for(const [x,y] of food){
+    g.moveTo(x-.3,y-1.6);g.arc(x-1.5,y-1.6,1.2,0,TAU);
+  }
+  g.fill();
+}
+// Record only server-confirmed alive → eliminated, not disappearance or round reset.
+export function collectImpacts(previous,players,now,reset=false){
+  if(reset)previous.clear();
+  const next=new Map(), impacts=[];
+  for(const p of players){
+    if(previous.has(p.id)&&!p.alive){
+      const last=previous.get(p.id);
+      impacts.push({x:last.x,y:last.y,color:last.color,at:now});
+    }
+    if(p.alive)next.set(p.id,p);
+  }
+  return {next,impacts:impacts.slice(-MAX_FX)};
+}
+const impactRays=Array.from({length:6},(_,i)=>[Math.cos(i*TAU/6),Math.sin(i*TAU/6)]);
+// Bounds include the longest ray, stroke cap and antialiasing margin.
+function effectOutside(view,x,y,pad){
+  return view&&(x+pad<view.x||y+pad<view.y||x-pad>view.x+view.width||y-pad>view.y+view.height);
+}
+export function drawImpacts(g,effects,now,reduce,view=null){
+  while(effects.length&&now-effects[0].at>=FX_MS)effects.shift();
+  if(reduce||!effects.length)return;
+  let drawing=false;
+  for(const {x,y,color,at} of effects){
+    if(effectOutside(view,x,y,56))continue;
+    if(!drawing){g.save();g.lineCap='round';drawing=true;}
+    const t=Math.max(0,(now-at)/FX_MS),r=9+t*32,fade=1-t;
+    g.globalAlpha=fade*.85;g.strokeStyle=color;g.lineWidth=2;g.beginPath();
+    g.arc(x,y,r,0,TAU);g.stroke();
+    g.globalAlpha=fade*.64;g.lineWidth=1.6;
+    g.beginPath();
+    for(const [dx,dy] of impactRays){
+      g.moveTo(x+dx*(r+3),y+dy*(r+3));
+      g.lineTo(x+dx*(r+10),y+dy*(r+10));
+    }
+    g.stroke();
+  }
+  if(drawing)g.restore();
+}
+// Small pickup halos are tied to an increase in the authoritative score.
+export function collectFoodBursts(previous,players,now,reset=false,ownId){
+  if(reset)return [];
+  const bursts=[];
+  let own=null;
+  for(const p of players){
+    const old=previous.get(p.id);
+    if(!p.alive||!old||!Number.isFinite(p.score)||!Number.isFinite(old.score)||p.score<=old.score)continue;
+    const event={x:p.x,y:p.y,at:now,color:p.color};
+    const delta=p.score-old.score;
+    if(p.id===ownId&&Number.isSafeInteger(delta))own={...event,points:delta};
+    else bursts.push(event);
+  }
+  return own?[...bursts.slice(-5),own]:bursts.slice(-6);
+}
+const pickupBurstMs=260,pickupNumberMs=480;
+const pickupCorners=[[-1,-1],[1,-1],[-1,1],[1,1]];
+export function drawFoodBursts(g,bursts,now,reduce,view=null){
+  while(bursts.length&&now-bursts[0].at>=(bursts[0].points?pickupNumberMs:pickupBurstMs))bursts.shift();
+  if(reduce||!bursts.length)return;
+  let own=null;
+  g.lineWidth=1.6;
+  for(const item of bursts){
+    const {x,y,at,color,points}=item,age=now-at;
+    if(points&&age<pickupNumberMs)own=item;
+    if(age>=pickupBurstMs||effectOutside(view,x,y,32))continue;
+    const t=Math.max(0,age/pickupBurstMs),r=11+t*16;
+    g.globalAlpha=(1-t)*.94;
+    g.strokeStyle='#ffecac';g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();
+    g.fillStyle=color;g.beginPath();
+    for(const [dx,dy] of pickupCorners){
+      const px=x+dx*r*.72,py=y+dy*r*.72;
+      g.moveTo(px+2.2,py);g.arc(px,py,2.2,0,TAU);
+    }
+    g.fill();
+  }
+  g.globalAlpha=1;
+  if(!own)return;
+  // At most one score label; another pickup replaces the previous label.
+  const age=Math.max(0,now-own.at),y=own.y-24-14*age/pickupNumberMs;
+  g.save();
+  g.globalAlpha=Math.min(1,(pickupNumberMs-age)/160);
+  g.font='bold 17px system-ui';g.textAlign='center';g.textBaseline='middle';
+  g.lineJoin='round';g.lineWidth=3.5;g.strokeStyle='#20253b';g.fillStyle='#ffed9f';
+  const label='+'+own.points;
+  g.strokeText(label,own.x,y);g.fillText(label,own.x,y);
+  g.restore();
+}
+const boostTones={
+  night:{rim:'#f9a34f',core:'#fff2a1'},
+  ice:{rim:'#328eec',core:'#d2fbff'}
+};
+function drawBoostWake(g,x,y,dx,dy,arena,own){
+  const tone=boostTones[arena==='ice'?'ice':'night'],reach=own?33:26;
+  g.save();g.lineCap='round';
+  g.beginPath();
+  for(let side=-1;side<=1;side+=2){
+    g.moveTo(x-dx*13-dy*side*10,y-dy*13+dx*side*10);
+    g.quadraticCurveTo(x-dx*22-dy*side*13,y-dy*22+dx*side*13,
+      x-dx*reach-dy*side*12,y-dy*reach+dx*side*12);
+  }
+  // One fixed path, two strokes, no particles or animation queue.
+  g.globalAlpha=own ? .63 : .54;g.lineWidth=5;g.strokeStyle=tone.rim;g.stroke();
+  g.globalAlpha=.95;g.lineWidth=1.7;g.strokeStyle=tone.core;g.stroke();
+  g.restore();
+}
+export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched},reduced){
+  const theta=heading||0,dx=Math.cos(theta),dy=Math.sin(theta);
+  if(boost&&!reduced)drawBoostWake(g,x,y,dx,dy,arena,own);
+  g.fillStyle=color;g.strokeStyle='#25334c';g.lineWidth=2.4;
+  g.beginPath();
+  if(g.ellipse)g.ellipse(x,y,11.4,9.3,theta,0,TAU);else g.arc(x,y,10.5,0,TAU);
+  g.fill();g.stroke();
+  if(own||shield){
+    g.strokeStyle=own?'#fff5b4':'#e0f7ff';g.lineWidth=own?1.9:1.3;
+    g.beginPath();g.arc(x,y,13.2,0,TAU);g.stroke();
+  }
+  if(watched){
+    g.strokeStyle='#7dedff';g.lineWidth=1.6;
+    g.beginPath();g.arc(x,y,15.8,0,TAU);g.stroke();
+  }
+  g.fillStyle='#fffef5';g.beginPath();
+  for(const side of [-1,1]){
+    const ex=x+dx*4-side*dy*3.6,ey=y+dy*4+side*dx*3.6;
+    g.moveTo(ex+2.7,ey);g.arc(ex,ey,2.7,0,TAU);
+  }
+  g.fill();
+  g.fillStyle='#17263b';g.beginPath();
+  for(const side of [-1,1]){
+    const ex=x+dx*4.8-side*dy*3.6,ey=y+dy*4.8+side*dx*3.6;
+    g.moveTo(ex+1.35,ey);g.arc(ex,ey,1.35,0,TAU);
+  }
+  g.fill();
+}
+
+// Strong silhouettes stay readable on both arenas, including reduce-effects.
+export function drawMagnetPickup(g,{x,y},now,reduce,view=null){
+  if(effectOutside(view,x,y,38))return;
+  g.save();
+  if(!reduce){
+    const t=(now%1350)/1350,r=17+t*10;
+    g.globalAlpha=(1-t)*.65;g.strokeStyle='#ffe6a1';g.lineWidth=1.5;
+    g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();g.globalAlpha=1;
+  }
+  g.fillStyle='#15364b';g.strokeStyle='#ffe6a1';g.lineWidth=2.4;
+  g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
+  g.lineCap='butt';g.strokeStyle='#9dfbff';g.lineWidth=4;
+  g.beginPath();g.moveTo(x-6,y-6);g.lineTo(x-6,y+1);
+  g.quadraticCurveTo(x-6,y+7,x,y+7);
+  g.quadraticCurveTo(x+6,y+7,x+6,y+1);g.lineTo(x+6,y-6);g.stroke();
+  g.strokeStyle='#fff4c0';g.beginPath();g.moveTo(x-6,y-8);g.lineTo(x-6,y-4);
+  g.moveTo(x+6,y-8);g.lineTo(x+6,y-4);g.stroke();
+  g.restore();
+}
+export function drawMagnetAura(g,{x,y},now,reduce){
+  g.save();
+  const r=24+(reduce?0:2*Math.sin(now/175)),offset=reduce?0:(now%2000)/2000*TAU;
+  g.strokeStyle='#102f44';g.lineWidth=3.6;
+  g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();
+  g.strokeStyle='#9dfbff';g.lineWidth=2.3;g.lineCap='round';g.beginPath();
+  for(let i=0;i<4;i++){
+    const a=offset+i*TAU/4;
+    g.moveTo(x+r*Math.cos(a),y+r*Math.sin(a));
+    g.arc(x,y,r,a,a+.85);
+  }
+  g.stroke();g.restore();
+}
+
+export function drawBodyShieldPickup(g,{x,y},now,reduce,view=null){
+  if(effectOutside(view,x,y,38))return;
+  g.save();
+  if(!reduce){
+    const t=(now%1500)/1500;
+    g.globalAlpha=(1-t)*.58;g.strokeStyle='#e7c2ff';g.lineWidth=1.5;
+    g.beginPath();g.arc(x,y,17+t*9,0,TAU);g.stroke();g.globalAlpha=1;
+  }
+  g.fillStyle='#372650';g.strokeStyle='#e7c2ff';g.lineWidth=2.4;
+  g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
+  g.fillStyle='#ae79e6';g.strokeStyle='#f3d9ff';g.lineWidth=1.8;g.lineJoin='round';
+  g.beginPath();g.moveTo(x,y-8);g.lineTo(x+7,y-5);g.lineTo(x+6,y+2);
+  g.quadraticCurveTo(x+5,y+6,x,y+9);g.quadraticCurveTo(x-5,y+6,x-6,y+2);
+  g.lineTo(x-7,y-5);g.closePath();g.fill();g.stroke();
+  g.beginPath();g.moveTo(x,y-4);g.lineTo(x,y+3);
+  g.moveTo(x-2.8,y-.5);g.lineTo(x+2.8,y-.5);g.stroke();g.restore();
+}
+export function drawBodyShieldAura(g,{x,y},reduce){
+  g.save();g.fillStyle=reduce?'#6c458313':'#af7af128';
+  g.beginPath();g.arc(x,y,18,0,TAU);g.fill();
+  g.strokeStyle='#2c254a';g.lineWidth=3.4;g.beginPath();g.arc(x,y,18,0,TAU);g.stroke();
+  g.strokeStyle='#f3d9ff';g.lineWidth=1.8;g.lineCap='round';g.beginPath();
+  for(let i=0;i<6;i++){
+    const a=i*TAU/6;
+    g.moveTo(x+18*Math.cos(a),y+18*Math.sin(a));g.arc(x,y,18,a,a+.62);
+  }
+  g.stroke();g.restore();
+}
+export function drawBodyShieldBreak(g,{x,y},remainingMs,reduce){
+  g.save();
+  const t=1-Math.max(0,Math.min(1,remainingMs/360)),r=reduce?26:24+11*t;
+  g.globalAlpha=reduce?1:1-.55*t;
+  g.strokeStyle='#ffb49a';g.lineWidth=2.4;g.lineCap='round';g.beginPath();
+  for(let i=0;i<5;i++){
+    const a=i*TAU/5+.18;
+    g.moveTo(x+r*Math.cos(a),y+r*Math.sin(a));g.arc(x,y,r,a,a+.36);
+    if(!reduce){
+      g.moveTo(x+(r+3)*Math.cos(a+.46),y+(r+3)*Math.sin(a+.46));
+      g.lineTo(x+(r+7)*Math.cos(a+.46),y+(r+7)*Math.sin(a+.46));
+    }
+  }
+  g.stroke();g.restore();
+}
+
+const mapMagnet='#9dfbff',mapShield='#e7c2ff';
+function mapPickupIcon(g,x,y,shield){
+  g.beginPath();
+  if(shield){
+    g.moveTo(x,y-3.6);g.lineTo(x+3.5,y-2.4);g.lineTo(x+2.7,y+1.4);
+    g.quadraticCurveTo(x+1.9,y+2.9,x,y+4);
+    g.quadraticCurveTo(x-1.9,y+2.9,x-2.7,y+1.4);
+    g.lineTo(x-3.5,y-2.4);g.closePath();
+    g.fillStyle='#a971de';g.strokeStyle=mapShield;g.lineWidth=1;g.fill();
+  }else{
+    g.moveTo(x-2.8,y-3);g.lineTo(x-2.8,y+.3);
+    g.quadraticCurveTo(x-2.8,y+3,x,y+3);
+    g.quadraticCurveTo(x+2.8,y+3,x+2.8,y+.3);
+    g.lineTo(x+2.8,y-3);g.strokeStyle=mapMagnet;g.lineWidth=1.7;
+  }
+  g.stroke();
+}
+export function drawTrainingTargetOutline(g,map,target){
+ if(!g||!map||!target)return;
+ const {x,y,w,h,worldW,worldH}=map,{x:px,y:py}=target;
+ if(![x,y,w,h,worldW,worldH,px,py].every(Number.isFinite)||
+    w<20||h<20||worldW<=0||worldH<=0||px<0||py<0||px>worldW||py>worldH)return;
+ const inset=target.kind==='portal'?8:6;
+ const sx=x+Math.min(w-inset,Math.max(inset,px/worldW*w));
+ const sy=y+Math.min(h-inset,Math.max(inset,py/worldH*h));
+ g.save();g.beginPath();g.rect(x+1,y+1,w-2,h-2);g.clip();
+ g.beginPath();g.arc(sx,sy,7.3,0,TAU);
+ g.lineWidth=3.2;g.strokeStyle='#14263a';g.stroke();
+ g.lineWidth=1.5;g.strokeStyle='#ffe9a1';g.stroke();
+ g.restore();
+}
+function mapPickupPoint(g,{x,y,w,h,worldW,worldH},pickup,shield){
+  const px=pickup?.x,py=pickup?.y;
+  if(!Number.isFinite(px)||!Number.isFinite(py)||px<0||px>worldW||py<0||py>worldH)return;
+  const inset=6;
+  const sx=x+Math.max(inset,Math.min(w-inset,px/worldW*w));
+  const sy=y+Math.max(inset,Math.min(h-inset,py/worldH*h));
+  g.fillStyle='#102131';g.beginPath();g.arc(sx,sy,5.2,0,TAU);g.fill();
+  mapPickupIcon(g,sx,sy,shield);
+}
+
+// Called only for the active wide minimap. A stable legend explains the two
+// outlines; a world marker exists only for an authoritative available item.
+export function drawTrainingMapPickups(g,map,magnet,shield){
+  if(!g||!map)return;
+  const {x,y,w,h,worldW,worldH}=map;
+  if(![x,y,w,h,worldW,worldH,x+w,y+h+20].every(Number.isFinite)||
+     w<96||h<64||worldW<=0||worldH<=0)return;
+  g.save();g.globalAlpha=1;g.lineCap='round';g.lineJoin='round';
+  mapPickupPoint(g,map,magnet,false);mapPickupPoint(g,map,shield,true);
+  const legendY=y+h+3,cx=x+(w-90)/2,cy=legendY+8.5;
+  g.fillStyle='#102131f2';g.fillRect(x,legendY,w,17);
+  g.strokeStyle='#77939e';g.lineWidth=1;g.strokeRect(x+.5,legendY+.5,w-1,16);
+  mapPickupIcon(g,cx+7,cy,false);mapPickupIcon(g,cx+57,cy,true);
+  g.font='700 10px system-ui';g.textAlign='left';g.textBaseline='middle';
+  g.fillStyle=mapMagnet;g.fillText('Магнит',cx+14,cy,39);
+  g.fillStyle=mapShield;g.fillText('Щит',cx+64,cy,24);
+  g.restore();
+}
+
+const portalTones={
+  a:{solid:'#ff9bde',dark:'#622858',edge:'#ffcaec',label:'А'},
+  b:{solid:'#8eacff',dark:'#253882',edge:'#c1d1ff',label:'Б'}
+};
+export function portalColor(id){return portalTones[id]?.solid??null;}
+function drawMapPortal(g,{x,y,w,h,worldW,worldH},gate,arrival){
+  const tone=portalTones[gate.id],inset=8;
+  const px=x+Math.max(inset,Math.min(w-inset,gate.x/worldW*w));
+  const py=y+Math.max(inset,Math.min(h-inset,gate.y/worldH*h));
+  if(arrival){
+    g.lineWidth=1.4;g.strokeStyle='#fff2bd';
+    g.beginPath();g.arc(px,py,7,0,TAU);g.stroke();
+  }
+  g.fillStyle=tone.dark;g.strokeStyle=tone.solid;g.lineWidth=1.2;
+  g.beginPath();g.arc(px,py,5.1,0,TAU);g.fill();g.stroke();
+  g.fillStyle='#fff7ff';g.fillText(tone.label,px,py+.2);
+}
+
+// A and B use their in-arena letters as well as colors, including on the
+// smallest map. The caller owns arrival state; this HUD never animates it.
+export function drawTrainingMapPortals(g,map,gates,arrivalId=null){
+  if(!g||!map||!Array.isArray(gates))return;
+  const {x,y,w,h,worldW,worldH}=map;
+  if(![x,y,w,h,worldW,worldH,x+w,y+h].every(Number.isFinite)||
+     w<96||h<64||worldW<=0||worldH<=0)return;
+  let a=null,b=null;
+  for(const gate of gates){
+    if(!gate||(gate.id!=='a'&&gate.id!=='b')||
+       !Number.isFinite(gate.x)||!Number.isFinite(gate.y)||
+       gate.x<0||gate.x>worldW||gate.y<0||gate.y>worldH)continue;
+    if(gate.id==='a')a??=gate;else b??=gate;
+    if(a&&b)break;
+  }
+  if(!a&&!b)return;
+  g.save();
+  g.globalAlpha=1;g.font='800 9px system-ui';g.textAlign='center';g.textBaseline='middle';
+  if(a)drawMapPortal(g,map,a,arrivalId==='a');
+  if(b)drawMapPortal(g,map,b,arrivalId==='b');
+  g.restore();
+}
+export function drawPortalGate(g,{id,x,y},now,reduce,view=null){
+  if(effectOutside(view,x,y,38))return;
+  const tone=portalTones[id];
+  if(!tone)return;
+  g.save();
+  g.fillStyle=tone.dark;g.strokeStyle=tone.solid;g.lineWidth=2.8;
+  g.beginPath();g.arc(x,y,22,0,TAU);g.fill();g.stroke();
+  g.strokeStyle=tone.edge;g.lineWidth=1.6;
+  g.beginPath();g.arc(x,y,16,0,TAU);g.stroke();
+  if(!reduce){
+    const angle=(now%2300)/2300*TAU*(id==='a'?1:-1);
+    g.strokeStyle=tone.solid;g.lineWidth=2;g.lineCap='round';g.beginPath();
+    for(let i=0;i<3;i++){
+      const a=angle+i*TAU/3,r=26;
+      g.moveTo(x+r*Math.cos(a),y+r*Math.sin(a));g.arc(x,y,r,a,a+.53);
+    }
+    g.stroke();
+  }
+  g.fillStyle='#fff7ff';g.font='800 16px system-ui';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(tone.label,x,y+.5);g.restore();
+}
+export function drawPortalArrival(g,{x,y},elapsed,reduce,view=null){
+  if(elapsed<0||elapsed>=660||effectOutside(view,x,y,72))return;
+  g.save();
+  const t=elapsed/660,r=reduce?28:24+36*t;
+  g.strokeStyle='#fff2bd';g.lineWidth=2.5;
+  g.globalAlpha=reduce ? .9 : 1-.75*t;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke();
+  g.restore();
+}
+
+// Presentation only: distances are from the authoritative head in world units.
+export function trainingEdge(own,width,height,previous=null){
+ if(own?.alive!==true||![own.x,own.y,width,height].every(Number.isFinite)||
+    width<=0||height<=0||own.x<0||own.y<0||own.x>width||own.y>height)return null;
+ const distances={left:own.x,right:width-own.x,top:own.y,bottom:height-own.y};
+ let near='left';
+ for(const edge of ['right','top','bottom'])if(distances[edge]<distances[near])near=edge;
+ // A wider exit band prevents flashing across frames, and a small deadband
+ // at corners keeps the direction stable when both walls are almost as close.
+ const retained=Object.hasOwn(distances,previous)?distances[previous]:Infinity;
+ if(retained<135&&retained<=distances[near]+16)return previous;
+ if(Number.isFinite(retained)?distances[near]<135:distances[near]<=105)return near;
+ return null;
+}
+
+// Decoded snapshot bodies are immutable. Reuse their bounds across paints,
+// but never cull uncertain geometry. Only the decorative body draw is culled.
+export function makeTrailVisibility(){
+ const cache=new WeakMap();
+ function bounds(points){
+  if(!Array.isArray(points))return null;
+  if(cache.has(points))return cache.get(points);
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const point of points){
+   const x=point?.[0],y=point?.[1];
+   if(!Number.isFinite(x)||!Number.isFinite(y)){cache.set(points,null);return null;}
+   if(x<minX)minX=x;if(x>maxX)maxX=x;
+   if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+  const value={minX,minY,maxX,maxY};
+  cache.set(points,value);return value;
+ }
+ return (x,y,trail,before,view)=>{
+  const left=view.x,top=view.y,right=left+view.width,bottom=top+view.height;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(left)||!Number.isFinite(top)||
+     !Number.isFinite(right)||!Number.isFinite(bottom)||right<=left||bottom<=top)return true;
+  const now=bounds(trail);
+  if(!now)return true;
+  let minX=Math.min(x,now.minX),minY=Math.min(y,now.minY),maxX=Math.max(x,now.maxX),maxY=Math.max(y,now.maxY);
+  if(before){
+   const old=bounds(before.body);
+   if(!old||!Number.isFinite(before.x)||!Number.isFinite(before.y))return true;
+   // An interpolated vertex is inside the union of both snapshots; a
+   // shifted tail can also start at the previous head's position.
+   minX=Math.min(minX,old.minX,before.x);minY=Math.min(minY,old.minY,before.y);
+   maxX=Math.max(maxX,old.maxX,before.x);maxY=Math.max(maxY,old.maxY,before.y);
+  }
+  // Body outline radius is 10 world units. Allow extra raster/AA margin.
+  const pad=16;
+  return !(maxX<left-pad||minX>right+pad||maxY<top-pad||minY>bottom+pad);
+ };
+}

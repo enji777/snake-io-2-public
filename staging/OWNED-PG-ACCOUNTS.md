@@ -1,0 +1,18 @@
+# Private local account acceptance
+
+The native PostgreSQL HTTPS lab accepts three independent opt-ins. All are off by default. These are isolated synthetic developer fixtures; no ordinary launcher, hosted endpoint, migration, or deployment enables them.
+
+- `accountRecovery: { ownerIncarnation, password, ownerPassword }`: synthetic fixture owner provisions the separate restricted login and functions, sets the same incarnation, then briefly proves the dedicated owned parent/role/backend to the app. Recovery uses its own small verified connection pool, not the match authority or normal account role. No recovery codes or credentials are logged.
+- `accountExport: true`: a fresh password check shares the login KDF budget. One final, read-only snapshot revalidates the same digest, account, credential, session expiry and epoch before a private JSON attachment is projected. Recent settled matches only; no recovery, session, password, pending match or rival details.
+- `sessionRevocation: true`: the signed local native request and exact origin are required in addition to the session-bound proof. It revokes that owner's sessions, not another player's or the already committed timed match.
+
+A private action or its UI requires the original game gate followed by exact numeric-loopback TLS, socket and host checks. Invalid requests do not receive private UI. Archived SQL recovery tests are developer-only and never run against an external database.
+
+From the candidate: `npm test`; `npm run test:postgres`; `node --test accounts/postgres-lab/owned-staging-ops.test.mjs accounts/postgres-lab/owned-native-export-store.test.mjs`; `SNAKE_NATIVE_RECOVERY_FIXTURE=1 node --test accounts/postgres-lab/recovery-native.acceptance.test.mjs`.
+For Chromium acceptance, use `CHROMIUM=/absolute/path/to/chromium python checks/native-pg-accounts/run.py` with Python Playwright, Node and OpenSSL. Run from a non-root Linux user. The fixture destroys only its own disposable data.
+
+## Named starter balance
+
+The owned native PostgreSQL launcher accepts programmatic `accountEconomyProfile:'public-v1'` only for isolated qualification. This profile starts a new account with 0 game coins, no owned paid cosmetic, and the ordinary free skin. Unspecified or explicit `demo-v1` starts a new account at 100. Registration records its chosen starter amount once, including a zero record for the release profile. Changing a profile never resets a previously created balance, cosmetic or history, and switching back does not backfill a grant. Unknown names reject startup. SQLite and the non-durable PostgreSQL adapter refuse the release name; this is not a SQLite economy policy cutover. The stock launcher, hosted closed environment and default settings are unchanged. Public deployment still requires the separate approved host, policy, verification and data plan.
+
+Provision `account-economy-fence-v1.sql` as owner before explicitly selecting `public-v1` in the local database and app. The migration provisionally binds the existing demo setting, makes policy readable through a narrow function, and grants the runtime no policy-table read or write. The owner selects the next profile explicitly. Startup refuses missing release evidence or a different persisted profile; while an old instance is still serving, new registration checks again and fails closed before touching accounts, balance or session. Existing sign-in and already-stored balances and items are unchanged. The owner policy update and creation transaction share a database lock so they cannot make a simultaneous, contradictory starter decision. These tests are reversible disposable staging checks, not a live action or an instruction to switch a real database.

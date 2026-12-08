@@ -1,0 +1,12 @@
+#ranked-board .room-directory-body{overflow-wrap:anywhere}
+#ranked-board .join-actions button[aria-disabled=true]{opacity:.64;cursor:default}
+#ranked-board-rows{padding:0 10px 0 2.4em;font-size:.86rem}
+#ranked-board-rows:focus-visible{outline:2px solid #fff4bc;outline-offset:3px}
+#ranked-board-rows li{padding:.32rem .25rem;border-bottom:1px solid #41655b;overflow-wrap:anywhere}
+#ranked-board-rows li::marker{font-weight:750;color:#fce0a9}
+#ranked-board-alias-form{margin-top:5px;padding-top:10px;border-top:1px solid #41655b;min-width:0;gap:8px}
+#ranked-board-alias-title,#ranked-board-withdraw-title{margin:0;font-size:1rem}
+#ranked-board-alias{font-size:1rem;min-width:0}
+#ranked-board-withdraw-dialog{width:min(calc(100% - 24px),410px);max-height:calc(100% - 24px);overflow:auto;border:1px solid #629084;border-radius:12px;padding:14px;background:#172e31;color:#eff8f5}
+#ranked-board-withdraw-dialog::backdrop{background:#071012c7}
+#ranked-board-withdraw-accept{background:#ffd287;color:#292014}

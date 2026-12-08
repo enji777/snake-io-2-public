@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Змейка.io · Профиль</title>
+<style>
+:root{color-scheme:dark;--bg:#0c171a;--panel:#102125;--line:#41655b;--fg:#eff8f5;--muted:#b3cbc4;--mint:#aaf1ba;--amber:#ffd287}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 75% -12%,#254b43 0,transparent 58%),var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{width:min(680px,100%);margin:auto;padding:28px 16px}
+header{margin-bottom:20px}h1{font-size:clamp(1.8rem,7vw,2.7rem);line-height:1.1;letter-spacing:-.05em;margin:0 0 12px}h2{font-size:1.12rem;line-height:1.3;margin:0 0 14px;overflow-wrap:anywhere}
+.kicker{color:var(--mint);font:800 .73rem ui-monospace,monospace;letter-spacing:.13em}
+p{color:var(--muted);margin:10px 0}a{color:var(--mint);text-underline-offset:3px}
+section{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;margin:12px 0}
+form{display:grid;gap:12px}label{display:grid;gap:5px;font-weight:600;font-size:.86rem;color:#d5e8e2;min-width:0}
+input,button{font:inherit;border:1px solid var(--line);border-radius:8px;min-height:44px;min-width:0}
+input{width:100%;padding:10px 12px;background:#0d1d21;color:var(--fg)}
+button{background:var(--mint);color:#10271d;cursor:pointer;padding:9px 12px;font-weight:750;white-space:normal}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.profile-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.profile-links a{display:grid;place-items:center;min-height:44px;padding:5px;text-align:center;border:1px solid var(--line);border-radius:8px;background:#20373a;font-size:.86rem;font-weight:700;overflow-wrap:anywhere}
+#history-title,#match-status-title,#shop-title,#account-settings-title{scroll-margin-block-start:12px}
+#nick:focus-visible,#history-title:focus,#match-status-title:focus,#shop-title:focus,#account-settings-title:focus{outline:2px solid #fff;outline-offset:3px}
+#account-settings .actions{margin-top:8px}
+#account-export{margin:14px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
+#account-export-title{margin:0;font-size:1rem}
+.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button{flex:1 1 150px}.secondary,#logout,#reset{background:#20373a;color:var(--fg);border-color:#42645e}
+#auth-password-toggle{justify-self:start;max-width:100%}
+#status{min-height:1.5em;margin:0 0 8px;color:var(--amber);font-size:.9rem;overflow-wrap:anywhere}
+#balance{color:var(--mint);font-size:1.15rem;font-weight:800;font-variant-numeric:tabular-nums}#nick{overflow-wrap:anywhere}#equipped{color:var(--fg)}
+#shop-catalog-retry[aria-disabled=true]{opacity:.66;cursor:wait}
+.reward-note{font-size:.83rem}#profile-access-link:not([hidden]){display:inline-flex;align-items:center;min-height:44px}.temporary-profile-notice{margin:8px 0;padding:7px 9px;border-inline-start:3px solid var(--amber);background:#26302b;color:#ffe0a6;overflow-wrap:anywhere}#items{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+#items li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;border:1px solid #34514f;border-radius:10px;background:#152c2e;padding:11px}
+#items li span{font-weight:750;overflow-wrap:anywhere}
+#items li:focus-visible,#equipped:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.skin-label{display:grid;gap:4px;min-width:0}.skin-previews{display:flex;flex-wrap:wrap;gap:4px;color:#eff8f5}
+.skin-preview{display:flex;align-items:center;gap:3px;padding:3px 4px;border:1px solid #536e78;border-radius:4px;font-size:.62rem;background:#173236}
+.skin-preview[data-arena=ice]{background:#244661}
+.skin-shortfall{color:var(--amber);font-size:.77rem;line-height:1.28;overflow-wrap:anywhere}
+.skin-preview::before{content:'';display:block;width:14px;height:7px;flex:none;border-radius:7px 8px 8px 7px;background:var(--swatch,#9fc2b8);box-shadow:inset -3px 0 #ffffff35}
+#history-filter,#shop-filter:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+#history-arena,#shop-view{min-height:44px;min-width:0;max-width:100%;font:inherit;color:var(--fg);background:#173049;border:1px solid #6b8cac;border-radius:6px;padding:4px 8px}
+#history-more,#history-refresh{margin-top:8px;max-width:100%}#history-more[aria-disabled=true],#history-refresh[aria-disabled=true]{opacity:.66;cursor:wait}
+#history-status,#history-new-status{overflow-wrap:anywhere;color:var(--amber);font-size:.84rem}#history-status:empty,#history-new-status:empty{margin:0}#matches li:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#matches,#match-status-rows{margin:0;padding:0;list-style:none}#matches li,#match-status-rows li{padding:10px 0;border-bottom:1px solid #34514f;color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}#matches li:last-child,#match-status-rows li:last-child{border-bottom:0}
+:is(#shop-confirm,#session-revoke-confirm){width:min(calc(100% - 24px),400px);max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel);color:var(--fg)}
+:is(#shop-confirm,#session-revoke-confirm)::backdrop{background:#071012c7}
+:is(#shop-confirm,#session-revoke-confirm) p{overflow-wrap:anywhere}
+#session-revoke-accept{background:#ffd287;color:#292014}
+body.embedded{background:var(--bg)}body.embedded main{max-width:none;padding:0 12px 12px}.embedded .standalone-only{display:none!important}
+@media(max-width:420px){main{padding:20px 12px}section{padding:14px}body.embedded main{padding:0 8px 8px}#items li{gap:7px;padding:9px}#items button{padding:7px 8px}}
+#recovery-dialog{width:min(calc(100% - 24px),460px);max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--panel);color:var(--fg)}
+#recovery-dialog::backdrop{background:#071012c7}
+#recovery-notice:empty,#recovery-form-status:empty{display:none}
+#recovery-form-status,#recovery-notice{color:var(--amber);overflow-wrap:anywhere}
+#recovery-dialog p,#recovery-dialog code{overflow-wrap:anywhere}
+#recovery-list{padding-left:24px}
+#recovery-list code{font:650 .76rem ui-monospace,monospace}
+#recovery-open-reset,#recovery-open-issue{margin-top:8px;max-width:100%}
+@media (pointer:coarse){#auth input,#recovery-dialog input{font-size:max(16px,1rem)}}
+@media (max-width:420px){#auth .actions button{flex:1 1 max-content;overflow-wrap:anywhere}}
+.profile-links.clan-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:420px){.profile-links.clan-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#clans{min-width:0;overflow-wrap:anywhere}
+#clan-title{scroll-margin-block-start:12px}
+#clan-title:focus,#clan-invitation-title:focus{outline:2px solid #fff;outline-offset:3px}
+#clans form{margin:12px 0}
+#clans h3{margin:14px 0 4px;font-size:1rem}
+#clans ul{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
+#clans li{min-width:0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #34514f}
+#clans li span{min-width:0}
+#clans li small{color:var(--muted)}
+.clan-roster-identity{min-width:0;display:grid;gap:2px;max-width:100%}
+.clan-roster-actions{min-width:0;max-width:100%;display:flex;flex-wrap:wrap;gap:6px}
+.clan-roster-actions button{max-width:100%;overflow-wrap:anywhere}
+@media (max-width:420px){.clan-roster-actions{flex-basis:100%}.clan-roster-actions button{flex:1 1 105px}}
+
+#clan-status{color:var(--amber);font-size:.9rem}
+#clan-status:empty{margin:0}
+#clan-name{color:var(--mint);font-weight:750}
+#clans button[aria-disabled=true]{opacity:.66;cursor:default}
+:is(#clan-leave-dialog,#clan-roster-confirm){width:min(calc(100% - 24px),400px);max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--panel);color:var(--fg)}
+:is(#clan-leave-dialog,#clan-roster-confirm)::backdrop{background:#071012c7}
+:is(#clan-leave-accept,#clan-roster-accept){background:var(--amber);color:#292014}
+@media (pointer:coarse){#clans input{font-size:max(16px,1rem)}}
+</style></head>
+<body><main><header class="standalone-only"><p class="kicker">ЗМЕЙКА.IO · АККАУНТ</p><h1>Профиль и облики</h1><p>Твои монеты, облики и результаты.</p><p><a href="/online">← Вернуться к игре</a></p></header>
+<p id="status" role="status" aria-live="polite"></p>
+<p id="profile-read-status" class="reward-note" role="status" aria-live="polite" hidden></p>
+<button type="button" class="secondary" id="profile-read-retry" aria-describedby="profile-read-status" hidden>Повторить загрузку профиля</button>
+<a id="profile-access-link" href="/" target="_top" aria-describedby="profile-read-status" hidden>Открыть вход по коду</a>
+<p id="recovery-notice" role="status" aria-live="polite"></p>
+<section id="auth"><h2>Вход в аккаунт</h2><p class="reward-note">Вход по имени и паролю. Вход через Google недоступен. <span id="auth-recovery-unavailable">Восстановление пароля по коду здесь недоступно.</span></p><noscript><p>Для входа и регистрации включи JavaScript и обнови страницу.</p></noscript><form method="dialog">
+<label>Имя (3–24: латиница, цифры и подчёркивание)<input name="username" autocomplete="username" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" required></label>
+<label for="auth-password">Пароль (от 6 символов)<input name="password" type="password" id="auth-password" autocomplete="current-password" autocapitalize="off" spellcheck="false" autocorrect="off" minlength="6" maxlength="256" required></label>
+<button type="button" class="secondary" id="auth-password-toggle" aria-controls="auth-password" hidden>Показать пароль</button>
+<div class="actions"><button type="submit" name="action" value="login">Войти</button><button type="submit" class="secondary" name="action" value="register">Зарегистрироваться</button></div>
+</form><button id="recovery-open-reset" type="button" class="secondary" aria-haspopup="dialog" hidden>Восстановить пароль по коду</button></section>
+<section id="profile" hidden><h2 id="nick" tabindex="-1"></h2><p id="balance"></p><p class="reward-note" id="profile-reward-note"><span id="profile-earning-demo">Завершённый матч на время — до 10 тестовых монет для игрока с аккаунтом.</span><span id="profile-earning-public" hidden></span> Гости, быстрый матч, тренировка и свободная арена без наград.</p><p id="equipped" tabindex="-1"></p><div class="actions"><button id="reset" type="button">Обычный облик</button></div>
+<nav id="profile-links" class="profile-links" aria-label="Разделы профиля">
+<a href="#history-title">Матчи</a><a href="#shop-title">Облики</a><a href="#account-settings-title">Аккаунт</a>
+</nav></section>
+<section id="history" aria-labelledby="history-title" hidden><h2 id="history-title" tabindex="-1">Последние матчи</h2><div id="history-filter"><label for="history-arena">Арена в истории</label><select id="history-arena" aria-controls="matches"><option value="all">Все арены</option><option value="night">Ночной биом</option><option value="ice">Лёд</option></select></div><p id="history-empty">Здесь появятся итоги матчей на время.</p><ol id="matches"></ol>
+<button type="button" class="secondary" id="history-more" aria-controls="matches" hidden>Открыть всю историю</button><p id="history-status" role="status" aria-live="polite"></p>
+<p id="history-new-status" role="status" aria-live="polite"></p><button type="button" class="secondary" id="history-refresh" aria-controls="matches" aria-describedby="history-new-status" hidden>Обновить историю</button></section>
+<section id="match-status-panel" aria-labelledby="match-status-title" hidden><h2 id="match-status-title" tabindex="-1">Статус матчей</h2><ol id="match-status-rows" aria-live="polite"></ol></section>
+<section id="shop" hidden><h2 id="shop-title" tabindex="-1">Косметические облики</h2><p>Предметы не влияют на игровую силу. Реальных платежей нет.</p><p id="shop-earning-guide" hidden></p><p id="shop-catalog-status" role="status" aria-live="polite">Загружаю облики…</p><button id="shop-catalog-retry" type="button" class="secondary" aria-describedby="shop-catalog-status" hidden>Повторить загрузку</button><div id="shop-filter" hidden><label for="shop-view">Показать</label><select id="shop-view" aria-controls="items"><option value="all">Все облики</option><option value="owned">Мои облики</option><option value="affordable">Можно купить</option></select></div><p id="shop-view-note" role="status" hidden></p><button id="shop-last-purchase" type="button" class="secondary" hidden>Открыть покупку</button><ul id="items"></ul></section>
+<!-- local-clans-ui -->
+<!-- local-clan-scrimmage -->
+<section id="account-settings" aria-labelledby="account-settings-title" hidden>
+<h2 id="account-settings-title" tabindex="-1">Настройки аккаунта</h2>
+<div class="actions"><button id="logout" type="button">Выйти</button><button id="session-revoke" type="button" class="secondary" aria-haspopup="dialog" hidden>Выйти на всех устройствах</button></div>
+<button id="recovery-open-issue" type="button" class="secondary" aria-haspopup="dialog" hidden>Получить коды восстановления</button>
+<!--LOCAL_ACCOUNT_EXPORT_PANEL-->
+</section>
+<dialog id="shop-confirm" aria-labelledby="shop-confirm-title" aria-describedby="shop-confirm-copy">
+<h2 id="shop-confirm-title">Подтвердить покупку?</h2>
+<p id="shop-confirm-copy"></p>
+<div class="actions"><button type="button" class="secondary" id="shop-cancel" autofocus>Отмена</button><button type="button" id="shop-accept">Купить</button></div>
+</dialog>
+<dialog id="session-revoke-confirm" aria-labelledby="session-revoke-title" aria-describedby="session-revoke-copy">
+<h2 id="session-revoke-title">Выйти на всех устройствах?</h2>
+<p id="session-revoke-copy">Ты выйдешь из аккаунта здесь и на других устройствах. Чтобы снова играть с аккаунтом, нужно войти.</p>
+<div class="actions"><button type="button" class="secondary" id="session-revoke-cancel" autofocus>Отмена</button><button type="button" id="session-revoke-accept">Выйти везде</button></div>
+</dialog>
+<dialog id="recovery-dialog" aria-labelledby="recovery-title" aria-describedby="recovery-description">
+<h2 id="recovery-title" tabindex="-1"></h2>
+<p id="recovery-description"></p>
+<p id="recovery-form-status" role="status" aria-live="polite"></p>
+<form id="recovery-issue" method="dialog" autocomplete="off" hidden>
+<label>Текущий пароль<input name="currentPassword" type="password" autocomplete="current-password" minlength="6" maxlength="256" required></label>
+<div class="actions"><button type="submit">Получить новый набор</button></div>
+</form>
+<form id="recovery-reset" method="dialog" autocomplete="off" hidden>
+<label>Имя аккаунта<input name="username" autocomplete="username" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" required></label>
+<label>Одноразовый код<input name="code" type="password" autocomplete="off" spellcheck="false" maxlength="43" required></label>
+<label>Новый пароль<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+<label>Повтори новый пароль<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+<div class="actions"><button type="submit">Сменить пароль</button></div>
+</form>
+<ol id="recovery-list" aria-label="Одноразовые коды восстановления" hidden></ol>
+<div class="actions"><button id="recovery-close" type="button" class="secondary">Отмена</button></div>
+</dialog>
+<script src="/panel.js" type="module"></script></main></body></html>

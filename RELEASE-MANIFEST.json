@@ -1,0 +1,115 @@
+{
+  "schema": "snake-local-release-v1",
+  "application": {
+    "name": "snake-io-2-local",
+    "version": "0.1.0"
+  },
+  "sourceId": "sha256:8eb53806d28007dbd3d5eca8d571aaa2b6e784d077ec45acb3752b36db0185df",
+  "node": {
+    "minimum": ">=24",
+    "pinned": "24.22.3"
+  },
+  "protocol": {
+    "admission": 1,
+    "defaultSnapshots": "json-sse",
+    "optInSnapshots": [
+      "pairs16-v2",
+      "deltas8-v3"
+    ]
+  },
+  "rules": "online-rules-v1",
+  "economy": {
+    "standardLocalProfile": "demo-v1",
+    "optInPostgresProfile": "public-v1",
+    "dailyRewardPolicy": "daily-cap-v1"
+  },
+  "catalog": {
+    "path": "online/public/skins.js",
+    "version": "sha256:39255bcb54cab4c2c97f1c1b89682524dcb7c760de63a3bf52e3cff5d4a1c0dc"
+  },
+  "postgresSourceFiles": [
+    {
+      "path": "accounts/postgres-lab/account-economy-fence-v1.sql",
+      "sha256": "5c10dde02db59539f8e88e4daeee3f24a7381b00eb98b154c10a12ba671807fc"
+    },
+    {
+      "path": "accounts/postgres-lab/account-schema.sql",
+      "sha256": "c7495372a02e460612781b0954192d4ec2bb3985887b8644ebeb774b1d377c5e"
+    },
+    {
+      "path": "accounts/postgres-lab/clan-scrimmage-runtime-grants-v1.sql",
+      "sha256": "5674905b4d475c246705d2dfa1e7f231c871e4764a8f7f6409692b1e18ef6ae3"
+    },
+    {
+      "path": "accounts/postgres-lab/clan-scrimmage-v1.sql",
+      "sha256": "5cbc3ee275aea9a0ca9be6ecbb28d703dc4f2daa021dad143e7fc9cc0f91258d"
+    },
+    {
+      "path": "accounts/postgres-lab/clans-runtime-grants-v1.sql",
+      "sha256": "57ea4d1d6eeb70047dba2fd592293bcc74fd46b0d50ad1f8e22a123a09bc6f7b"
+    },
+    {
+      "path": "accounts/postgres-lab/clans-v1.sql",
+      "sha256": "05473b3b3298cbe5996528b6f5760b442b824f03f2d472582c2fedcbd34d0ed9"
+    },
+    {
+      "path": "accounts/postgres-lab/lifecycle-v1.sql",
+      "sha256": "018f81ed0ffe9625161a5c6762c32e9ded7a16b10c8a9fe3183ace6f16371846"
+    },
+    {
+      "path": "accounts/postgres-lab/ops-abort-diagnostics-v1.sql",
+      "sha256": "40de0c7fceb64da4b0658aa099907460c1f629b766188e99ffbf98cfcca1c26d"
+    },
+    {
+      "path": "accounts/postgres-lab/ops-explicit-block-v1.sql",
+      "sha256": "36146dd1f7745e42f042c67718d096cd540e45b750965f6e17f567bac9026215"
+    },
+    {
+      "path": "accounts/postgres-lab/ops-reviewed-retry-v1.sql",
+      "sha256": "6a9245746b19395ea442beb17e2cf7bbd71b7290427ffd2c1af5e05ff771be4f"
+    },
+    {
+      "path": "accounts/postgres-lab/password-kdf-v1.sql",
+      "sha256": "942f25e293bdd98a730f0ab0c1bfd5428e14681952a8dabaab84fb7000de7f65"
+    },
+    {
+      "path": "accounts/postgres-lab/ranked-admission-v1.sql",
+      "sha256": "05a9952b5fa510b0cdc02d5e8cc6e90007a5d8af0de78dea23c1fd4a81622411"
+    },
+    {
+      "path": "accounts/postgres-lab/ranked-board-v1.sql",
+      "sha256": "0c5166f77dbc8c1ec1c33e659ef9700f5f025dd91fe08c0ee77e1631929dc301"
+    },
+    {
+      "path": "accounts/postgres-lab/ranked-ledger-v1.sql",
+      "sha256": "68c5a8c663ff4c03503d99721d6e3ce89598c37e7c446355b1885d70dfe093f1"
+    },
+    {
+      "path": "accounts/postgres-lab/ranked-review-ops-v1.sql",
+      "sha256": "422b97912534ef161f9aca757cc5fa8bd5aa33fa410ed75b387f8c0d093dd523"
+    },
+    {
+      "path": "accounts/postgres-lab/ranked-review-v1.sql",
+      "sha256": "276c01bd31d0249a2b3f4337796d01f227a0cc3967fb705c4a4f9d874c4926a4"
+    },
+    {
+      "path": "accounts/postgres-lab/recovery-v1.sql",
+      "sha256": "b128b71c4c83094f1a29fca6d777771d525f1cf58d026dbf10ad953cb3010bc8"
+    },
+    {
+      "path": "accounts/postgres-lab/runtime-grants.sql",
+      "sha256": "6d5b455fa71d87449cc6a7b0d5133b1d25ab248bc6fe306205185d2d939ed04c"
+    },
+    {
+      "path": "accounts/postgres-lab/schema.sql",
+      "sha256": "d2344a436124f04ca303c03f8d1296340d04be782b85602cf4f41eb9be391ac4"
+    },
+    {
+      "path": "accounts/postgres-lab/session-epoch-v1.sql",
+      "sha256": "65707a867c621234db09bd96012186d83daad69970e4bac790babf1fa047d387"
+    }
+  ],
+  "postgresSourcesAutoApplied": false,
+  "sourceFileCount": 773,
+  "checksumsFile": "CHECKSUMS.sha256"
+}

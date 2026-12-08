@@ -1,0 +1,31 @@
+<link rel="stylesheet" href="/ranked-arena.css">
+<section id="ranked-arena" class="ranked-arena" aria-labelledby="ranked-arena-title" hidden>
+  <h2 id="ranked-arena-title" tabindex="-1">Рейтинговая дуэль · локальная проверка</h2>
+  <p id="ranked-arena-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="ranked-arena-hud" class="ranked-arena-hud" hidden>
+    <p>Твой счёт: <strong id="ranked-arena-score">0</strong></p>
+    <p>Соперник: <strong id="ranked-arena-opponent-score">0</strong></p>
+    <p id="ranked-arena-time" role="timer" aria-live="off"></p>
+  </div>
+  <div id="ranked-arena-board" class="arena ranked-arena-board" hidden>
+    <canvas id="ranked-canvas" width="1024" height="704" tabindex="0" aria-label="Поле рейтинговой дуэли" aria-describedby="ranked-arena-help">Для вывода арены нужен браузер с Canvas.</canvas>
+  </div>
+  <p id="ranked-arena-help" class="mode-note" hidden>Веди мышь или палец по полю. На клавиатуре: сфокусируй поле, затем используй стрелки или WASD. Рывка в рейтинге нет.</p>
+  <div class="join-actions">
+    <button id="ranked-arena-leave" type="button" class="secondary" aria-haspopup="dialog" hidden>Покинуть дуэль</button>
+    <button id="ranked-arena-reconnect" type="button" class="secondary" hidden>Переподключиться</button>
+  </div>
+  <section id="ranked-arena-final" class="ranked-arena-final" aria-labelledby="ranked-arena-final-title" hidden>
+    <h3 id="ranked-arena-final-title" tabindex="-1"></h3>
+    <p id="ranked-arena-final-detail"></p>
+    <p id="ranked-arena-final-rating"></p>
+  </section>
+  <dialog id="ranked-arena-leave-dialog" aria-labelledby="ranked-arena-leave-title" aria-describedby="ranked-arena-leave-warning">
+    <h3 id="ranked-arena-leave-title">Покинуть дуэль?</h3>
+    <p id="ranked-arena-leave-warning">Если дуэль уже началась, выход засчитается как поражение. До начала дуэль отменится без изменения рейтинга.</p>
+    <div class="join-actions">
+      <button id="ranked-arena-leave-cancel" type="button" class="secondary" autofocus>Остаться</button>
+      <button id="ranked-arena-leave-accept" type="button">Покинуть дуэль</button>
+    </div>
+  </dialog>
+</section>

@@ -1,0 +1,60 @@
+<link rel="stylesheet" href="/clan-scrimmage-panel.css">
+<section id="clan-scrimmage" aria-labelledby="clan-scrimmage-title" hidden>
+  <h2 id="clan-scrimmage-title" tabindex="-1">Клановые вызовы · 2 на 2</h2>
+  <p class="reward-note">Здесь можно согласовать составы. Матч сам не запускается. Рейтинг и монеты не меняются.</p>
+  <p id="clan-scrimmage-status" class="reward-note" role="status" aria-live="polite" aria-atomic="true"></p>
+  <form id="clan-scrimmage-create" method="dialog" autocomplete="off" hidden>
+    <label for="clan-scrimmage-opponent-tag">Тег клана соперника
+      <input id="clan-scrimmage-opponent-tag" name="opponentTag" maxlength="6" minlength="2" pattern="[a-zA-Z0-9]{2,6}" autocapitalize="characters" spellcheck="false" required>
+    </label>
+    <div class="scrimmage-lineup-fields">
+      <label for="clan-scrimmage-create-first">Первый игрок
+        <select id="clan-scrimmage-create-first" name="first" required></select>
+      </label>
+      <label for="clan-scrimmage-create-second">Второй игрок
+        <select id="clan-scrimmage-create-second" name="second" required></select>
+      </label>
+    </div>
+    <button id="clan-scrimmage-create-submit" type="submit">Отправить вызов</button>
+  </form>
+  <div id="clan-scrimmage-challenge" hidden>
+    <p id="clan-scrimmage-opponent" class="scrimmage-opponent"></p>
+    <p id="clan-scrimmage-expiration" class="reward-note" hidden>Срок вызова: <time id="clan-scrimmage-expires"></time></p>
+    <div class="scrimmage-players">
+      <div>
+        <h3 id="clan-scrimmage-own-title">Твой состав</h3>
+        <p id="clan-scrimmage-own-empty" class="reward-note">Состав ещё не выбран.</p>
+        <ul id="clan-scrimmage-own-roster" aria-labelledby="clan-scrimmage-own-title"></ul>
+      </div>
+      <div>
+        <h3 id="clan-scrimmage-opponent-title">Состав соперника</h3>
+        <p id="clan-scrimmage-opponent-empty" class="reward-note">Состав ещё не подтверждён.</p>
+        <ul id="clan-scrimmage-opponent-roster" aria-labelledby="clan-scrimmage-opponent-title"></ul>
+      </div>
+    </div>
+  </div>
+  <form id="clan-scrimmage-accept" method="dialog" autocomplete="off" hidden>
+    <div class="scrimmage-lineup-fields">
+      <label for="clan-scrimmage-accept-first">Первый игрок твоего клана
+        <select id="clan-scrimmage-accept-first" name="first" required></select>
+      </label>
+      <label for="clan-scrimmage-accept-second">Второй игрок твоего клана
+        <select id="clan-scrimmage-accept-second" name="second" required></select>
+      </label>
+    </div>
+    <button id="clan-scrimmage-accept-submit" type="submit">Подтвердить состав</button>
+  </form>
+  <div class="actions">
+    <button id="clan-scrimmage-cancel" type="button" class="secondary" aria-haspopup="dialog" hidden>Отменить вызов</button>
+    <button id="clan-scrimmage-refresh" type="button" class="secondary" aria-describedby="clan-scrimmage-status">Обновить вызовы</button>
+  </div>
+  <dialog id="clan-scrimmage-cancel-dialog" aria-labelledby="clan-scrimmage-cancel-title" aria-describedby="clan-scrimmage-cancel-note">
+    <h3 id="clan-scrimmage-cancel-title">Отменить вызов?</h3>
+    <p id="clan-scrimmage-cancel-note">Согласованные составы будут сброшены. Рейтинг и монеты не изменятся.</p>
+    <div class="actions">
+      <button id="clan-scrimmage-cancel-dismiss" type="button" class="secondary" autofocus>Оставить вызов</button>
+      <button id="clan-scrimmage-cancel-accept" type="button">Отменить вызов</button>
+    </div>
+  </dialog>
+</section>
+<script src="/clan-scrimmage-panel.mjs" type="module"></script>

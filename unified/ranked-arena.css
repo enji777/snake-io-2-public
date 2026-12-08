@@ -1,0 +1,12 @@
+.ranked-arena{margin:12px 0;padding:clamp(10px,3vw,16px);min-width:0;border:1px solid #41655b;border-radius:12px;background:#142b2e;overflow-wrap:anywhere}
+.ranked-arena h2,.ranked-arena h3{margin:0 0 .45rem;font-size:1.04rem;line-height:1.3}
+.ranked-arena :is(h2,h3):focus-visible{outline:2px solid #fff4bc;outline-offset:3px}
+.ranked-arena-hud{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0;font-size:.81rem;font-variant-numeric:tabular-nums}
+.ranked-arena-hud p{margin:0;color:#e3f5ef}
+#ranked-arena-time{color:#ffdc9b}
+.ranked-arena .ranked-arena-board canvas{width:100%;height:auto;aspect-ratio:1024/704;touch-action:none}
+.ranked-arena .join-actions button[aria-disabled=true]{opacity:.64;cursor:default}
+.ranked-arena-final{margin-top:8px;padding:8px;border:1px solid #5b8076;border-radius:8px;background:#1a3b3d}
+#ranked-arena-leave-dialog{width:min(calc(100% - 24px),410px);max-height:calc(100% - 24px);overflow:auto;border:1px solid #629084;border-radius:12px;padding:14px;background:#172e31;color:#eff8f5}
+#ranked-arena-leave-dialog::backdrop{background:#071012c7}
+#ranked-arena-leave-accept{background:#ffd287;color:#292014}

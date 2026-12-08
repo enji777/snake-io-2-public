@@ -1,0 +1,44 @@
+<link rel="stylesheet" href="/clan-team-play.css">
+<section id="clan-team-play" aria-labelledby="clan-team-play-title" hidden>
+  <h2 id="clan-team-play-title" tabindex="-1">Клановый матч · 2 на 2</h2>
+  <p class="mode-note">Матч начнётся, когда готовность подтвердят все четверо. Рейтинг и монеты не меняются.</p>
+  <p id="clan-team-play-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true"></p>
+  <p id="clan-team-play-cup-note" class="mode-note" hidden>Локальная проверка кубка. Все четыре игрока подтверждают участие отдельно. Согласие капитанов само по себе не запускает матч.</p>
+  <p id="clan-team-play-ready-count" class="mode-note" hidden></p>
+  <p id="clan-team-own-side" class="mode-note" hidden></p>
+  <div class="join-actions">
+    <button id="clan-team-play-ready" type="button" hidden>Я готов</button>
+    <button id="clan-team-play-cancel" class="secondary" type="button" hidden>Отозвать готовность</button>
+    <button id="clan-team-play-refresh" class="secondary" type="button">Обновить статус</button>
+  </div>
+  <div id="clan-team-hud" hidden>
+    <p class="clan-team-amber">Янтарные: <strong id="clan-team-amber-score">0</strong></p>
+    <p class="clan-team-mint">Мятные: <strong id="clan-team-mint-score">0</strong></p>
+    <p id="clan-team-time" role="timer" aria-live="off" hidden></p>
+  </div>
+  <p id="clan-team-respawn" class="mode-note" role="timer" aria-live="off" hidden></p>
+  <div id="clan-team-board" class="arena" hidden>
+    <canvas id="clan-team-canvas" width="1024" height="704" tabindex="0" aria-label="Поле кланового матча" aria-describedby="clan-team-help">Для вывода арены нужен браузер с Canvas.</canvas>
+  </div>
+  <p id="clan-team-help" class="mode-note" hidden>Веди мышь или палец по полю. На клавиатуре: сфокусируй поле, затем используй стрелки или WASD. Рывка здесь нет.</p>
+  <section id="clan-team-final" aria-labelledby="clan-team-final-title" hidden>
+    <h3 id="clan-team-final-title" tabindex="-1"></h3>
+    <p id="clan-team-final-score"></p>
+    <p class="mode-note">Итог подтверждён сервером. Рейтинг и монеты не изменились.</p>
+  </section>
+  <section id="clan-team-cup-after" aria-label="Дальше в кубке" hidden>
+    <p id="clan-team-cup-after-copy" class="mode-note"></p>
+    <button id="clan-team-cup-bracket-jump" type="button" class="secondary" hidden>Перейти к сетке кубка</button>
+  </section>
+</section>
+<details id="clan-team-history" hidden>
+  <summary>Последний бой 2×2</summary>
+  <p id="clan-team-history-status" class="mode-note" role="status" aria-live="polite" aria-atomic="true"></p>
+  <section id="clan-team-history-result" aria-labelledby="clan-team-history-title" hidden>
+    <h3 id="clan-team-history-title"></h3>
+    <p id="clan-team-history-score" hidden></p>
+    <p id="clan-team-history-date" class="mode-note"></p>
+  </section>
+  <button id="clan-team-history-refresh" class="secondary" type="button">Обновить итог</button>
+</details>
+<script src="/clan-team-play.mjs" type="module"></script>
