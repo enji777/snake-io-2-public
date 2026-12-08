@@ -1254,3 +1254,9 @@ The browser recovery check now proves a contender cannot serve before the old ga
 - SQLite progress reads settled ordinary matches. XP is participation + food + wins against another seat; UTC daily and quest grants are credited idempotently. The 10-coin match payout is unchanged.
 - Choose a public display name separately from the account login; new lobby suggestions and leaderboard rows never substitute the account login. Existing leaderboard cache clears on a rename or removal.
 - Filter guest nicknames and listed room names, and add six cosmetic skins. The closed and native PostgreSQL launchers do not enable the new progress routes.
+
+## Fair play and operator tools (stacked review)
+
+- Leaderboard and progress use a shared UTC fair-play count. The same opponents count up to three wins a day across arena filters, wins require five food and at least two seats, inactive matches do not advance quests, and XP caps at 1,500 per day.
+- Normal match results retain their original 10-coin award. The separate beta starter caps credited match coins to 150 per UTC day; replay preserves the original award request even when its credited delta was zero.
+- Optional admin endpoints require bearer authorization and are off without configuration. A ban removes existing sessions, blocks re-login and payment, and hides the public name. Backup rotation publishes only complete SQLite copies and leaves unrelated files alone.

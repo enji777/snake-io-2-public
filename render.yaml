@@ -14,6 +14,9 @@ services:
         value: "24"
       - key: SNAKE_QUICK_BOT_FILL_MS
         value: "15000"
+      - key: SNAKE_DAILY_MATCH_COINS
+        value: "150"
+      # Админка выключена, если SNAKE_ADMIN_TOKEN_SHA256 не задан.
       # Постоянные аккаунты: подключи диск (платный план) и раскомментируй.
       # - key: SNAKE_ACCOUNTS_DB
       #   value: /var/data/snake-accounts.sqlite

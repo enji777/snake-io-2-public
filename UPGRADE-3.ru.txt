@@ -1,0 +1,42 @@
+Ты работаешь в репозитории https://github.com/enji777/snake-io-2-public (Node.js 24, без npm-зависимостей, тесты: npm test).
+Задача: поставить набор 3 из snake-io-upgrade-kit-3.zip поверх наборов 1 и 2, проверить и открыть Pull Request. В main напрямую не пушь.
+
+ШАГИ
+1. Проверь, что наборы 1 и 2 уже применены: в accounts/accounts.mjs есть "function leaderboard(" и "progress.owns(path)",
+   в server.mjs есть "/progress.js". Если нет, сначала поставь их (snake-io-upgrade-kit.zip, snake-io-upgrade-kit-2.zip).
+2. git switch main && git pull && git switch -c upgrade/fair-play-admin
+3. unzip -o snake-io-upgrade-kit-3.zip -d .
+   (перезапишет accounts/progress.mjs, accounts/progress.test.mjs, deploy/public-beta.mjs, render.yaml — так и надо)
+4. node tools/apply-upgrade-3.mjs
+   Скрипт пишет файлы, только если нашёл все места вставки. Если какое-то не найдено, внеси правку вручную по описанию ниже.
+5. npm test и node --test accounts/fair-play.test.mjs accounts/admin.test.mjs accounts/progress.test.mjs accounts/leaderboard.test.mjs
+   Если какой-то существующий тест сравнивает список колонок accounts или содержимое экспорта аккаунта,
+   добавь туда новую колонку banned_at (INTEGER, NULL) и таблицу admin_log. Проверки не ослабляй.
+   Контрольные суммы сборки пересоздай способом, принятым в репозитории.
+6. Коммит "Честный подсчёт, лимит монет в бете, блокировки, админка, резервные копии", push, Pull Request.
+
+ПРАВКИ В accounts/accounts.mjs (для ручного внесения)
+- import {fairTable} from './fair-play.mjs'; import {makeAdmin} from './admin.mjs';
+- в параметры initializeAccounts добавить: dailyMatchCoinCap=null,adminTokenHash=null,backupDir=null
+- блок таблицы лидеров (от "// snake-upgrade-2026-12: public leaderboard..." до "const txn = fn => {") заменить на версию,
+  которая читает match_finals, считает через fairTable(finals), скрывает аккаунты с banned_at и показывает
+  COALESCE(display_name,'Игрок '||id). Рядом — функция matchCoinsAllowed(userId,coins): при dailyMatchCoinCap=null возвращает coins,
+  иначе min(coins, cap − монеты за матчи с начала UTC-суток), но не меньше 0.
+- applyMatchAward: const granted=matchCoinsAllowed(userId,coins); баланс += granted; в ledger пишется granted (может быть 0);
+  проверка конфликта: if(previous.delta!==coins&&!(dailyMatchCoinCap!==null&&previous.delta>=0&&previous.delta<coins)) throw award_conflict
+- SQL getSession и getIdentity: добавить AND a.banned_at IS NULL
+- const admin=makeAdmin({db,now,fail,txn,readJson,reply,tokenHash:adminTokenHash,backupDir,onError}); — сразу после const progress=...
+- маршрут: else if (admin.owns(path)) await admin.handle(req,res,path,method); — сразу после маршрута progress
+- close: вызвать admin.close() перед db.close()
+ПРАВКА В server.mjs: в assets добавить "/admin" (unified/admin.html, html) и "/admin.js" (unified/admin.js, js).
+
+ОГРАНИЧЕНИЯ
+- Не меняй payload итогов матча, commitTimedFinal и награду 10 монет в игровом сервере. Лимит монет по умолчанию выключен.
+- Не трогай staging/, PostgreSQL-лабораторию, кланы и рейтинг. Не выкладывай на хостинг.
+- Не создавай и не коммить админ-токен, его хеш, .env и *.sqlite.
+
+В КОНЦЕ ОТЧИТАЙСЯ
+- что применил скрипт, что ты внёс вручную;
+- какие существующие тесты пришлось поправить и почему;
+- вывод npm test;
+- ссылку на Pull Request.
