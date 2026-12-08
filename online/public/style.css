@@ -585,7 +585,10 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
 #join #room-directory[open]>summary{min-height:44px;border:0}
 #join #room-directory .room-directory-body{margin:8px 0 0}
 .arcade-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #42616a;gap:4px;padding-top:1px}
-.arcade-links button{border:0;background:none;color:#e2e8ee;font-size:.74rem;min-width:0;padding:4px;overflow-wrap:anywhere}
+.arcade-links:has(>a){grid-template-columns:repeat(4,minmax(0,1fr))}
+.arcade-links a{display:grid;place-items:center;text-align:center;text-decoration:none;min-height:44px}
+.arcade-links a:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.arcade-links button,.arcade-links a{border:0;background:none;color:#e2e8ee;font-size:.74rem;min-width:0;padding:4px;overflow-wrap:anywhere}
 #room-editor-title{margin:0 0 7px;font-size:1rem;line-height:1.2;color:#eff8f5;scroll-margin-block-start:12px}
 #room-editor-title:focus{outline:2px solid #caff66;outline-offset:3px}
 .arcade-editor-link{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #4d777f;border-radius:8px;

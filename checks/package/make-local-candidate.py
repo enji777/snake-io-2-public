@@ -10,6 +10,8 @@ from ui_report_stamps import stamp_ui_modules
 ROOT=Path(__file__).resolve().parents[2]
 ROOT_FILES={
     '.gitignore','.node-version','BUILD-REPORT.md','CHANGELOG.md','README.md','START-HERE.md',
+    'LICENSE','INSTALL.ru.md','render.yaml','.github/workflows/test.yml',
+    'deploy/public-beta.mjs','tools/apply-upgrade.mjs','tools/split-experimental.sh',
     'launcher.mjs','local-launcher-instance.mjs','package.json','server.mjs','start-linux.sh','start-macos.command','start-windows.cmd',
 }
 SOURCE_DIRS={'accounts','backups','dist','docs','online','staging','tests','unified'}

@@ -46,6 +46,18 @@ export function setClanTeamCollisionExemptions(room,groups){
   alliedCollisionRooms.set(room,sides);
 }
 
+// snake-upgrade-2026-12: a single labelled bot for a lone quick-match seeker.
+// Bots never hold an account seat, so they cannot receive coins or history.
+const quickBotNames=['Иней','Вихрь','Искра','Комета','Тень'];
+export function addQuickBot(room){
+if(!room?.quick||!(room.bots instanceof Map)||room.bots.size)return null;
+const bounds=worldFor(room);
+const id='bot-1';
+const nick=quickBotNames[Math.floor(Math.random()*quickBotNames.length)];
+const bot={id,nick,bot:true,alive:false,color:'#deaaff',seq:0,score:0,x:bounds.width/2,y:bounds.height/2,heading:0,turn:0,spin:0,boost:false,shield:0,bodySerial:0,body:[]};
+room.bots.set(id,bot);room.quickBot=true;
+return bot;
+}
 export function resetFood(room){room.food.length=0;room.foodSerial=0;for(let i=0;i<foodTarget(room);i++)addFood(room);}
 export function addPlayer(room,nick,{deferSpawn=false}={}){
   const id=randomBytes(9).toString('base64url');

@@ -1242,3 +1242,9 @@ The browser recovery check now proves a contender cannot serve before the old ga
 - Отдельный модуль аккаунтов и косметики: SQLite, вход, сессии, инвентарь, покупка и экипировка. Тестируются сохранность после перезапуска, параллельные списания и идемпотентность. Матчевые награды не интегрированы.
 - Локальный лаунчер объединяет три входа. Приватный опубликованный предпросмотр показывает только стабилизированный офлайн.
 - Известные ограничения: не измерен FPS длинных змей; нет завершённых рейтинговых матчей, интегрированных онлайн-наград, production-восстановления аккаунта, нагрузочного прогона и эксплуатационного контура. Платежи, обмен и премиум не реализованы.
+
+## Public beta upgrade proposal
+
+- In the SQLite demo and open-beta launcher, a lone connected Quick player can meet a marked bot after 15 seconds. Human pairing still wins with two seats; quick matches still have no account reward or history.
+- The guest leaderboard reports settled timed matches by period and arena. The older closed and native PostgreSQL launchers do not enable these new entry points.
+- The public-beta template, CI checks and MIT notice are included. Deployment is separate from the code review.

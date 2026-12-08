@@ -1,0 +1,19 @@
+# Открытая бета Змейка.io. Создай на Render: New → Blueprint → выбери этот репозиторий.
+# Закрытый стенд (staging/render.mjs с кодом доступа) этот файл не трогает.
+services:
+  - type: web
+    name: snake-io-beta
+    runtime: node
+    plan: free
+    autoDeployTrigger: "off"            # выкладка только вручную, как и раньше
+    buildCommand: node --version # зависимостей нет, сборка не нужна
+    startCommand: node deploy/public-beta.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SNAKE_QUICK_BOT_FILL_MS
+        value: "15000"
+      # Постоянные аккаунты: подключи диск (платный план) и раскомментируй.
+      # - key: SNAKE_ACCOUNTS_DB
+      #   value: /var/data/snake-accounts.sqlite

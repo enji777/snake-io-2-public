@@ -188,7 +188,44 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
     setBalance:'UPDATE accounts SET balance=? WHERE id=?',
     equip:'UPDATE accounts SET equipped=? WHERE id=?',
   }).map(([name, sql])=>[name,db.prepare(sql)]));
-  const txn = fn => {
+  // snake-upgrade-2026-12: public leaderboard from settled ordinary timed matches only.
+// Guests, quick, training and free arena never create match_finals awards.
+// A solo round can be won by its only player, so wins need 2+ participants.
+const leaderboardStmt=db.prepare(`
+WITH seats AS (
+SELECT json_extract(aw.value,'$.userId') AS account_id,json_extract(aw.value,'$.seat') AS seat,
+json_array_length(m.payload,'$.ranking') AS players,m.payload AS payload
+FROM match_finals m, json_each(m.payload,'$.awards') aw
+WHERE m.time>=? AND (? IS NULL OR json_extract(m.payload,'$.arena')=?)
+), placed AS (
+SELECT s.account_id,s.players,
+(SELECT json_extract(r.value,'$.score') FROM json_each(s.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=s.seat) AS score,
+(SELECT json_extract(r.value,'$.rank') FROM json_each(s.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=s.seat) AS place
+FROM seats s WHERE s.seat IS NOT NULL
+)
+SELECT a.name AS name,COUNT(*) AS matches,
+SUM(CASE WHEN placed.place=1 AND placed.players>=2 THEN 1 ELSE 0 END) AS wins,
+MAX(COALESCE(placed.score,0)) AS best,SUM(COALESCE(placed.score,0)) AS food
+FROM placed JOIN accounts a ON a.id=placed.account_id
+GROUP BY a.id ORDER BY wins DESC,best DESC,food DESC,a.name_key LIMIT 20`);
+const leaderboardPeriods={day:DAY,week:7*DAY,all:null};
+const leaderboardCache=new Map();
+function leaderboard(rawUrl){
+const params=new URL(rawUrl||'/','http://local.invalid').searchParams;
+const period=params.get('period')??'week',arena=params.get('arena');
+if(params.getAll('period').length>1||params.getAll('arena').length>1||
+   [...params.keys()].some(key=>key!=='period'&&key!=='arena')||
+   !Object.hasOwn(leaderboardPeriods,period)||(arena!==null&&arena!=='night'&&arena!=='ice'))fail(400,'invalid_leaderboard');
+const key=period+':'+(arena??''),t=now(),hit=leaderboardCache.get(key);
+if(hit&&t>=hit.at&&t-hit.at<15_000)return hit.value;
+const span=leaderboardPeriods[period];
+const rows=leaderboardStmt.all(span===null?0:t-span,arena,arena).map((r,i)=>({place:i+1,name:r.name,
+matches:Number(r.matches),wins:Number(r.wins),best:Number(r.best),food:Number(r.food)}));
+const value={period,arena,generatedAt:t,rows};
+leaderboardCache.set(key,{at:t,value});
+return value;
+}
+const txn = fn => {
     db.exec('BEGIN IMMEDIATE');
     try {const value=fn(); db.exec('COMMIT'); return value;}
     catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -581,7 +618,8 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
         reply(res,200,history(id,req.url),{'X-Snake-Account-Id':String(id)});
       }
       else if (method==='GET' && path==='/api/account/matches' && lifecycle) reply(res,200,{matches:recoverTimedMatches(requireUser(req).id)});
-      else if (method==='GET' && path==='/api/account/catalog') reply(res,200,{items:CATALOG});
+      else if (method==='GET' && path==='/api/account/leaderboard') reply(res,200,leaderboard(req.url));
+else if (method==='GET' && path==='/api/account/catalog') reply(res,200,{items:CATALOG});
       else if (method==='POST' && path==='/api/account/buy') {
         requireUser(req);
         const data=await readJson(req), {id}=requireUser(req);

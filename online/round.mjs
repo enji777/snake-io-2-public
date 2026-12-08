@@ -14,7 +14,7 @@ export function prepareRound(room,p,seed,{requireCompleteRoster=false}={}){
  if(round.phase==='active'||round.phase==='countdown')return 'round_already_started';
  const roster=[...room.players.values()].filter(q=>q.streams.size>0).map(q=>q.id);
  if(!roster.includes(p.id))return 'stream_required';
- if(room.training)roster.push(...room.bots.keys());
+ if(room.training||room.quickBot)roster.push(...room.bots.keys());
  seed??=freshRoundSeed();
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new RangeError('invalid_round_seed');
  const copyMap=map=>new Map([...map].map(([id,q])=>[id,{...q,alive:false,boost:false,score:0,defeat:null}]));

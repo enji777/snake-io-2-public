@@ -306,3 +306,46 @@ test('second seat wins the training switch race without mutating Quick seats or 
   }finally{second.close();}
  }finally{first.close();}
 });
+
+test('solo Quick waits for a new continuous stream after disconnect, then plays a guest bot match',async t=>{
+ let starts=0,records=0;
+ const api=await boot(t,{quickBotFillMs:420,matchAccounts:{
+  identity:()=>({rewardSeat:()=>42}),
+  start:()=>{starts++;throw Error('Quick must not allocate a match id')},
+  record:()=>{records++;throw Error('Quick must not save a result')}
+ }});
+ const p=await api.join(quick('Соло')),first=await api.watch(p);
+ try{
+  assert.equal((await first.phase('waiting')).players.length,1);
+  first.close();
+  await delay(500);
+  const resumed=await api.watch(p);
+  try{
+   assert.equal((await resumed.phase('waiting')).round.number,0);
+   const live=await resumed.phase('active');
+   assert.equal(live.players.filter(x=>x.bot===true).length,1);
+   const final=await resumed.phase('finished');
+   assert.equal(final.round.ranking.length,2);
+   assert.equal(final.round.ranking.filter(x=>x.bot===true).length,1);
+   assert.equal(starts,0);assert.equal(records,0);
+  }finally{resumed.close();}
+ }finally{first.close();}
+});
+
+test('a human connection takes priority over bot fill while a Quick room has two seats',async t=>{
+ const api=await boot(t,{quickBotFillMs:550}),p=await api.join(quick('Первый'));
+ const first=await api.watch(p);
+ try{
+  await first.phase('waiting');
+  const q=await api.join(quick('Второй'));
+  assert.equal(q.room,p.room);
+  await delay(650);
+  const second=await api.watch(q);
+  try{
+   const [a,b]=await Promise.all([first.phase('active'),second.phase('active')]);
+   for(const frame of [a,b]){
+    assert.equal(frame.players.length,2);assert.ok(frame.players.every(x=>!x.bot));
+   }
+  }finally{second.close();}
+ }finally{first.close();}
+});
