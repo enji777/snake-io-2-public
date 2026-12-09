@@ -14,6 +14,8 @@ services:
         value: "24"
       - key: SNAKE_QUICK_BOT_FILL_MS
         value: "15000"
+      - key: SNAKE_GAMEPLAY_V2
+        value: "1"
       - key: SNAKE_DAILY_MATCH_COINS
         value: "150"
       # Админка выключена, если SNAKE_ADMIN_TOKEN_SHA256 не задан.

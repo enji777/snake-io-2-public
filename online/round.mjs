@@ -6,7 +6,7 @@ export function createRound({seconds=60,countdown=3}={}){
  return {number:0,phase:'waiting',countdownTicks:Math.max(1,Math.round(countdown*1000/TICK_MS)),lengthTicks:Math.max(1,Math.round(seconds*1000/TICK_MS)),until:0,activeAt:0,players:new Map(),ranking:[],cause:null};
 }
 export function hostId(room){return room.players.values().next().value?.id??null;}
-const simulationFields=['x','y','heading','turn','spin','boost','score','alive','defeat','shield','body','travel','bodySerial'];
+const simulationFields=['x','y','heading','turn','spin','boost','score','alive','defeat','shield','body','travel','bodySerial','kills','killedBy','defeatedBy','boostTicks','boostActive','magnetMs','speedMs','doubleMs'];
 export function prepareRound(room,p,seed,{requireCompleteRoster=false}={}){
  const round=room.round;
  if(!round)return 'wrong_mode';
@@ -42,6 +42,7 @@ export function publishRound(room,{seed,roster,trial}){
   if(roster.has(q.id))q.queuedNext=false;
  }
  room.random=trial.random;room.food=trial.food;room.foodSerial=trial.foodSerial;
+ if(room.rulesV2){room.feed=[];room.pickups=[];room.displayKills=new Map();}
  const round=room.round;
  round.seed=seed;round.players=roster;round.ranking=[];round.cause=null;round.number++;
  round.phase='countdown';round.until=room.tick+round.countdownTicks;
@@ -67,7 +68,10 @@ export function tickRound(room,runPhysics){
  else if(r.phase==='active'){
   for(const entry of r.players.values()){
    const p=room.players.get(entry.id)??room.bots?.get(entry.id);
-   if(p)entry.score=p.score;
+   if(p){
+    entry.score=p.score;
+    if(room.rulesV2)room.displayKills?.set(entry.id,p.kills??0);
+   }
   }
   if(room.tick>=r.until)finish(r,'time');
   else if(![...r.players.keys()].some(id=>(room.players.get(id)??room.bots?.get(id))?.alive))finish(r,'eliminated');

@@ -49,6 +49,9 @@ const gameView=room=>{
         ...(hostDisconnected?{hostDisconnected:true}:{}),
         ...(connecting.length?{connecting}:{}),...(disconnected.length?{disconnected}:{})}};
   }
+  if(room.rulesV2&&round?.phase==='finished'){
+    round={...round,ranking:round.ranking.map(p=>({...p,kills:room.displayKills?.get(p.id)??0}))};
+  }
   return {...snapshot(room),round:room.pendingFinal?{...round,phase:'settling',ranking:[],cause:null}:round};
 };
 import {cleanNick,nickAllowed} from './nick-filter.mjs';
@@ -103,7 +106,7 @@ export function readOwnedRoundDiagnostics(server){
  return ownedRoundDiagnostics.get(server)?.()??null;
 }
 
-export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120000,quickLeaseMs=15000,quickBotFillMs=0,roundOptions,handleExtra,matchAccounts,secureResumeCookies=false,resumeOrigin,privateSnapshotWireV2=false,privateSnapshotWireV3=false,privateReadiness=false,readinessAuthorityAvailable,privateRoundDiagnostics=false,privateWideTraining=false,stagedWideTrainingRequest,localPinnedUi=false,localStaticGzip=false}={},ownedStageConfig){
+export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120000,quickLeaseMs=15000,quickBotFillMs=0,gameplayV2=false,roundOptions,handleExtra,matchAccounts,secureResumeCookies=false,resumeOrigin,privateSnapshotWireV2=false,privateSnapshotWireV3=false,privateReadiness=false,readinessAuthorityAvailable,privateRoundDiagnostics=false,privateWideTraining=false,stagedWideTrainingRequest,localPinnedUi=false,localStaticGzip=false}={},ownedStageConfig){
   const staticEncoder=localStaticGzip===true&&!localPinnedUi?makeStaticEncoder([...assets].map(([path,body])=>[path,body,types[path]])):null;
   const rooms=new Map(),resStreams=new Set(),joinLimits=new Map();
   const quickAdmissions=makeQuickAdmissions(),roomPasswords=makeRoomPasswords();
@@ -282,6 +285,7 @@ if(roomName&&!nickAllowed(roomName))return error(400,'invalid_room_name');
           if(!room){
             if(rooms.size>=maxRooms)return error(503,'room_limit');
             room=makeRoom(newCode(rooms),arena,data.mode==='training',wide);
+            if(gameplayV2&&!wide)room.rulesV2=true;
             if(quick)room.quick=true;
             if(roomName)room.name=roomName;
             if(access==='open'||access==='password')room.directoryAccess=access;
@@ -351,7 +355,7 @@ if(roomName&&!nickAllowed(roomName))return error(400,'invalid_room_name');
         p.hasStreamed=true;
         p.leaveAfterRound=false;
         if(room.quick)p.quickEverStreamed=true;
-        const wire=room.wideTraining?null:offeredSnapshotWire(req,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req));
+        const wire=room.wideTraining||room.rulesV2?null:offeredSnapshotWire(req,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req));
         if(wire)compactStreams.set(res,wire);
         res.on('close',()=>{
           p.streams.delete(res);resStreams.delete(res);

@@ -193,10 +193,11 @@ export function makeUnifiedServer(config={}){
    if(result&&typeof result.then==='function')Promise.resolve(result).catch(onError);
   }catch(error){onError(error);}
  };
+ const gameplayV2=config.gameplayV2??(process.env.SNAKE_GAMEPLAY_V2==='1');
  const server=makeServer({
   localStaticGzip,
   maxRooms:config.maxRooms,maxPlayers:config.maxPlayers,sessionMs:config.sessionMs,secureResumeCookies:config.secureCookies===true,resumeOrigin:config.publicOrigin,
-  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,quickBotFillMs:config.quickBotFillMs??(leaderboardEnabled?15000:0),roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
+  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,quickBotFillMs:config.quickBotFillMs??(leaderboardEnabled?15000:0),gameplayV2,roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
   readinessAuthorityAvailable:config.readinessAuthorityAvailable,privateRoundDiagnostics,privateWideTraining,
   stagedWideTrainingRequest,matchAccounts:{
   identity:accounts.roomIdentity,
@@ -277,6 +278,7 @@ export function makeUnifiedServer(config={}){
   if(isGame)body=config.temporaryAccounts?(leaderboardEnabled?publicBetaGame:testGame):
    (leaderboardEnabled?leaderboardGame:game);
   if(isGame)body=pinnedForRequest?pinned.html:compactLabPage(body,req,url,privateSnapshotWireV2,privateSnapshotWireV3,ownedCompact?.(req));
+  if(isGame&&gameplayV2)body=String(body).replace('name="mode" aria-describedby="room-mode-details"','name="mode" data-gameplay-v2="1" aria-describedby="room-mode-details"');
   if(isGame&&rankedAllowed)body=String(body).replace('<!-- local-ranked-lobby -->',rankedPanel+(rankedArena??'')+(rankedReviewPanel??'')+(rankedBoardPanel??''));
   if(isGame&&teamAllowed)body=String(body).replace('<!-- local-clan-team-lobby -->',
    (localClanTeamHistory?String(teamPanel).replace('id="clan-team-play"',
