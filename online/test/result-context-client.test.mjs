@@ -321,7 +321,7 @@ test('an accepted round announces the final window once, clears the hint, and ca
  Object.defineProperty(live,'textContent',{get:()=>content,set:value=>{writes.push(value);content=value;}});
  const active={...finish,phase:'active'};
  x.paintRound({...active,leftMs:10001},own);
- assert.match(goal.textContent,/Собери больше еды/);
+ assert.match(goal.textContent,/с наибольшим счётом/);
  assert.equal(content,'');
  x.paintRound({...active,leftMs:10000},own);
  x.paintRound({...active,leftMs:7200},own);
@@ -361,7 +361,7 @@ test('waiting roster lists people, labels the host and self, and retains rows un
 
 test('room goals share the same copy without inventing a duration or mislabelling Quick',()=>{
  const waiting={...finish,phase:'waiting',number:0,ranking:[]};
- const ordinary='Собери больше еды до конца времени';
+ const ordinary='Закончи раунд с наибольшим счётом';
  const training='Потренируй повороты и рывок. Наград за тренировку нет.';
  for(const [seat,frame,want] of [
   [{},waiting,ordinary],

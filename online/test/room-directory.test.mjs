@@ -166,3 +166,15 @@ test('directory advertises the room tick budget, not estimated time remaining, a
  assert.equal(listed.find(row=>row.code===timed.room).roundDurationMs,12240);
  assert.equal(Object.hasOwn(listed.find(row=>row.code===sandbox.room),'roundDurationMs'),false);
 });
+
+test('only endless v2 cards advertise the new rules without changing legacy directory entries',async t=>{
+ const newer=await boot(t,makeServer({gameplayV2:true}));
+ const older=await boot(t,makeServer());
+ await enter(newer,{mode:'sandbox',roomAccess:'open',nick:'Endless'});
+ await enter(newer,{mode:'timed',roomAccess:'open',nick:'Timed'});
+ await enter(older,{mode:'sandbox',roomAccess:'open',nick:'Legacy'});
+ const advertised=await rows(newer);
+ assert.equal(advertised.find(row=>row.mode==='sandbox').rules,'v2');
+ assert.equal(advertised.find(row=>row.mode==='timed').rules,undefined);
+ assert.equal((await rows(older))[0].rules,undefined);
+});

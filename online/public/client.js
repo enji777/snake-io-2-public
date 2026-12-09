@@ -3,7 +3,7 @@ import {skinFor} from './skins.js';
 import * as recovery from './recovery.js';
 import * as visuals from './visual.js';
 import * as motion from './motion.js';
-const TRAINING_REPORT_UI_BUILD='2cdd8feca25fccae';
+const TRAINING_REPORT_UI_BUILD='a386b57445303589';
 const {makeControlQueue,predictPose,interpolationPair,interpolatePlayer,advanceLocal,cameraView,cameraPoint}=motion;
 const {retryWait,streamEndReason,watchSnapshots}=recovery;
 const {collectImpacts,drawArena,drawFood,drawHead,drawImpacts}=visuals;
@@ -32,8 +32,10 @@ const form=$('join'), params=new URLSearchParams(location.search);
 const gameplayLobby=$('room-mode')?.dataset?.gameplayV2==='1';
 if(gameplayLobby){
  const sandbox=$('room-mode')?.querySelector('option[value="sandbox"]');
+ const filter=$('room-filter-mode')?.querySelector('option[value="sandbox"]');
  const note=$('room-mode-details')?.querySelector('.mode-sandbox');
  if(sandbox)sandbox.textContent='Бесконечная арена · боты и бонусы';
+ if(filter)filter.textContent='Бесконечная арена';
  if(note)note.textContent='Боты и бонусы. Без таймера, рейтинга и наград.';
 }
 function gameplayKills(player){return Number.isSafeInteger(player?.kills)&&player.kills>=0?' ⚔ '+player.kills:'';}
@@ -1771,7 +1773,7 @@ function roomOffersNextRound(entry){
 }
 const roomSecondsRu=new Intl.NumberFormat('ru-RU',{useGrouping:false,maximumFractionDigits:3});
 function roomDirectoryRule(entry){
- if(entry.mode==='sandbox')return 'без таймера и монет';
+ if(entry.mode==='sandbox')return (entry.rules==='v2'?'боты и бонусы · ':'')+'без таймера и монет';
  const ms=entry.roundDurationMs;
  // Older servers omit this optional fact. Don't invent the duration or
  // disallow entry when only the extra information is unavailable.
@@ -2056,7 +2058,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
       entry.roundStage==='finishing'?'Сохраняется итог':'Идёт раунд';
      const details=full?'Мест нет':next?(entry.locked?'🔒 На следующий раунд · нужен пароль':'На следующий раунд · записаться'):
       phase==='busy'?'Пока нельзя присоединиться':entry.locked?'🔒 Нужен пароль':'Открытая · войти';
-     const label=[entry.mode==='timed'?'На время':'Свободная арена',roomDirectoryRule(entry),entry.arena==='ice'?'Лёд':'Ночной биом',
+     const label=[entry.mode==='timed'?'На время':entry.rules==='v2'?'Бесконечная арена':'Свободная арена',roomDirectoryRule(entry),entry.arena==='ice'?'Лёд':'Ночной биом',
       entry.players+'/'+entry.capacity,timing,details,canEnter?'':entry.locked?'🔒 С паролем':'Открытая',
       entry.name?'Хозяин: '+entry.host:''].filter(Boolean).join(' · ');
      if(info.textContent!==label)info.textContent=label;
@@ -2342,7 +2344,7 @@ async function connect(s){
 // UI does not introduce an additional required request on an older server.
 const roundRu=Object.freeze({
  closing:'Последние 10 секунд',
- timedGoal:'Собери больше еды до конца времени',
+ timedGoal:'Закончи раунд с наибольшим счётом',
  settledGoal:'Раунд завершён',
  savingGoal:'Сохраняем итог матча',
  deadlineCue:'Последние секунды раунда.',
@@ -3115,9 +3117,11 @@ function keyAim(){
 }
 const gameKeyTarget=target=>target===canvas||target===document.body||target===boostControl;
 addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||!online||!roundPlaying()||!gameInputPageActive()||!gameKeyTarget(e.target)||boostControl.disabled)return;
+ if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||!online||!session||!roundPlaying()||
+  !gameInputPageActive()||!gameKeyTarget(e.target)||snapshot?.players.find(p=>p.id===session.id)?.alive!==true)return;
  const wantsBoost=e.code==='Space'||(e.code==='Enter'&&e.target===boostControl);
  if(wantsBoost){
+  if(boostControl.disabled)return;
   e.preventDefault();
   // Space and the focused button's Enter are independent holds, like
   // a keyboard hold plus a touch. Releasing one must not drop the other.

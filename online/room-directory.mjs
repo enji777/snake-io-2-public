@@ -48,6 +48,7 @@ export function directoryRows(rooms,capacity){
   const phase=roundStage?'busy':room.players.size>=capacity?'full':'joinable';
   const durationMs=(room.round?.lengthTicks??0)*TICK_MS;
   rows.push({code:room.code,host:host.nick,arena:room.arena,mode:room.round?'timed':'sandbox',
+   ...(!room.round&&room.rulesV2===true?{rules:'v2'}:{}),
    ...(Number.isSafeInteger(durationMs)&&durationMs>0&&durationMs<=86_400_000?{roundDurationMs:durationMs}:{}),
    players:room.players.size,capacity,locked:room.directoryAccess==='password',phase,...(roundStage?{roundStage}:{}),...(room.name?{name:room.name}:{}),
    ...(phase==='busy'&&!room.starting&&room.players.size<capacity?{canQueueNext:true}:{})});

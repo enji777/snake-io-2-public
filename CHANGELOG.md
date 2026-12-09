@@ -1260,3 +1260,7 @@ The browser recovery check now proves a contender cannot serve before the old ga
 - Leaderboard and progress use a shared UTC fair-play count. The same opponents count up to three wins a day across arena filters, wins require five food and at least two seats, inactive matches do not advance quests, and XP caps at 1,500 per day.
 - Normal match results retain their original 10-coin award. The separate beta starter caps credited match coins to 150 per UTC day; replay preserves the original award request even when its credited delta was zero.
 - Optional admin endpoints require bearer authorization and are off without configuration. A ban removes existing sessions, blocks re-login and payment, and hides the public name. Backup rotation publishes only complete SQLite copies and leaves unrelated files alone.
+
+## Local follow-up: steer without mass in the public beta
+
+- Arrows and WASD work from the first moment at zero mass. The disabled Boost control still refuses keyboard boost when mass is unavailable.
