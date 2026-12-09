@@ -3,6 +3,8 @@
 // (только обычные матчи на время с аккаунтом), а выплаты пишутся в ledger
 // с уникальным ключом — повторный запрос ничего не начислит.
 import {nickAllowed,normalizeName} from '../online/nick-filter.mjs';
+import {seatRows,countRows,totalXp,matchXp} from './fair-play.mjs';
+export {matchXp};
 
 const DAY=86_400_000;
 const LIMIT=1_000_000_000;
@@ -36,17 +38,18 @@ export function questsFor(key){
 export const xpForLevel=n=>50*n*(n-1);
 export function levelFor(xp){let n=1;while(xpForLevel(n+1)<=xp)n++;return n;}
 // Опыт за матч: 10 за участие + съеденная еда + 25 за победу (если соперник был).
-export const matchXp=r=>10+r.score+(r.win?25:0);
+
 
 export function ensureDisplayName(db){
   const columns=()=>new Set(db.prepare('PRAGMA table_info(accounts)').all().map(c=>c.name));
   const initial=columns();
-  if(!initial.has('display_name')||!initial.has('display_key')){
+  if(!initial.has('display_name')||!initial.has('display_key')||!initial.has('banned_at')){
     db.exec('BEGIN IMMEDIATE');
     try{
       const current=columns();
       if(!current.has('display_name'))db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
       if(!current.has('display_key'))db.exec('ALTER TABLE accounts ADD COLUMN display_key TEXT');
+      if(!current.has('banned_at'))db.exec('ALTER TABLE accounts ADD COLUMN banned_at INTEGER');
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
@@ -68,14 +71,9 @@ const PATHS=new Set(['/api/account/progress','/api/account/daily','/api/account/
 
 export function makeProgress({db,now=Date.now,fail,txn,readJson,reply,requireUser,onRename=()=>{}}){
   const stmts=Object.fromEntries(Object.entries({
-    rows:`WITH seats AS (
-      SELECT m.time AS time,json_extract(aw.value,'$.seat') AS seat,json_array_length(m.payload,'$.ranking') AS players,
-      json_extract(m.payload,'$.arena') AS arena,m.payload AS payload
-      FROM match_finals m, json_each(m.payload,'$.awards') aw WHERE json_extract(aw.value,'$.userId')=?)
-      SELECT time,players,arena,
-      (SELECT json_extract(r.value,'$.score') FROM json_each(seats.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=seats.seat) AS score,
-      (SELECT json_extract(r.value,'$.rank') FROM json_each(seats.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=seats.seat) AS place
-      FROM seats WHERE seat IS NOT NULL`,
+    finals:`SELECT m.time,m.payload FROM match_finals m WHERE m.time<=? AND
+      EXISTS(SELECT 1 FROM json_each(m.payload,'$.awards') aw WHERE json_extract(aw.value,'$.userId')=?)
+      ORDER BY m.time,m.id`,
     account:'SELECT balance,display_name FROM accounts WHERE id=?',
     taken:'SELECT id FROM accounts WHERE display_key=? AND id<>?',
     rename:'UPDATE accounts SET display_name=?,display_key=? WHERE id=?',
@@ -84,15 +82,18 @@ export function makeProgress({db,now=Date.now,fail,txn,readJson,reply,requireUse
     setBalance:'UPDATE accounts SET balance=? WHERE id=?',
   }).map(([name,sql])=>[name,db.prepare(sql)]));
 
-  function matches(id){
-    return stmts.rows.all(id).map(r=>{
-      const score=Number(r.score??0),players=Number(r.players??0);
-      return {time:Number(r.time),arena:r.arena,score,win:Number(r.place)===1&&players>=2};
-    });
+  function matches(id,t){
+    const rows=[];
+    for(const entry of stmts.finals.all(t,id)){
+      for(const row of seatRows({...JSON.parse(entry.payload),time:Number(entry.time)}))
+        if(row.userId===id)rows.push(row);
+    }
+    return countRows(rows);
   }
   function dayStats(rows){
     const s={matches:0,food:0,best:0,wins:0,ice:0,night:0};
     for(const r of rows){
+      if(!r.active)continue;
       s.matches++;s.food+=r.score;s.best=Math.max(s.best,r.score);
       if(r.win)s.wins++;
       if(r.arena==='ice')s.ice++;else if(r.arena==='night')s.night++;
@@ -102,8 +103,8 @@ export function makeProgress({db,now=Date.now,fail,txn,readJson,reply,requireUse
 
   function view(id,t=now()){
     const account=stmts.account.get(id);
-    const all=matches(id),start=dayStart(t),key=dayKey(t);
-    const xp=all.reduce((sum,r)=>sum+matchXp(r),0),level=levelFor(xp);
+    const all=matches(id,t),start=dayStart(t),key=dayKey(t);
+    const xp=totalXp(all),level=levelFor(xp);
     const stats=dayStats(all.filter(r=>r.time>=start&&r.time<start+DAY));
     return {
       accountId:id,

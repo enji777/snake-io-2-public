@@ -33,7 +33,9 @@ const assets=new Map([
 ["/leaderboard",[readFileSync(new URL("./unified/leaderboard.html",import.meta.url)),html]],
 ["/leaderboard.js",[readFileSync(new URL("./unified/leaderboard.js",import.meta.url)),js]],
 ["/progress",[readFileSync(new URL("./unified/progress.html",import.meta.url)),html]],
-["/progress.js",[readFileSync(new URL("./unified/progress.js",import.meta.url)),js]]
+["/progress.js",[readFileSync(new URL("./unified/progress.js",import.meta.url)),js]],
+ ["/admin",[readFileSync(new URL("./unified/admin.html",import.meta.url)),html]],
+ ["/admin.js",[readFileSync(new URL("./unified/admin.js",import.meta.url)),js]]
 ]);
 const ownedNativeRecoveryBindings=new WeakMap();
 const ownedNativeOrigin=origin=>{
@@ -63,6 +65,7 @@ function allowsLocalClanRequest(req){
 
 export function makeUnifiedServer(config={}){
  const leaderboardEnabled=!config.requestGate&&config.accounts==null&&(!config.temporaryAccounts||config.publicBeta===true);
+ const adminPageEnabled=leaderboardEnabled&&Boolean(config.adminTokenHash);
  const localStaticGzip=config.localStaticGzip===true&&!config.localPinnedUi;
  const shellEncoder=localStaticGzip?makeStaticEncoder(['/shell.js','/shell.css'].map(path=>[path,...assets.get(path)])):null;
  const localClans=config.localClans===true;
@@ -207,6 +210,7 @@ export function makeUnifiedServer(config={}){
   }
  },handleExtra:async(req,res,url)=>{
   if(config.requestGate&&await config.requestGate(req,res,url))return true;
+  if(!adminPageEnabled&&['/admin','/admin.js'].includes(url.pathname))return false;
   if(!leaderboardEnabled&&['/leaderboard','/leaderboard.js','/api/account/leaderboard','/progress','/progress.js','/api/account/progress','/api/account/daily','/api/account/quests/claim','/api/account/display-name'].includes(url.pathname))return false;
   if(tournamentSessionCookie&&!allowsLocalClanRequest(req))return false;
   const clansAllowed=localClans&&allowsLocalClanRequest(req);

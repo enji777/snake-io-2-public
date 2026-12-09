@@ -13,6 +13,7 @@ ROOT_FILES={
     'LICENSE','INSTALL.ru.md','render.yaml','.github/workflows/test.yml',
     'deploy/public-beta.mjs','tools/apply-upgrade.mjs','tools/split-experimental.sh',
     'tools/apply-upgrade-2.mjs','INSTALL-2.ru.md','UPGRADE-2.ru.txt',
+    'tools/apply-upgrade-3.mjs','tools/make-admin-token.mjs','INSTALL-3.ru.md','UPGRADE-3.ru.txt',
     'launcher.mjs','local-launcher-instance.mjs','package.json','server.mjs','start-linux.sh','start-macos.command','start-windows.cmd',
 }
 SOURCE_DIRS={'accounts','backups','dist','docs','online','staging','tests','unified'}

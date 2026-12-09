@@ -20,6 +20,8 @@ import {makeSqliteClanCupProgressStore} from './clan-cup-progress-store.mjs';
 import {makeSqliteCupRoundWindows} from './clan-cup-window.mjs';
 import {makeClanCupChallengeDraft} from './clan-cup-challenge-draft.mjs';
 import {ensureDisplayName,makeProgress} from './progress.mjs';
+import {fairTable} from './fair-play.mjs';
+import {makeAdmin} from './admin.mjs';
 import {claimMatchAuthority} from './match-authority.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -73,7 +75,7 @@ export function createAccounts({dbPath=':memory:',durableSimulation=false,...opt
     throw error;
   }
 }
-function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessionRevocationEnabled=false,recoveryEnabled=false,accountExportEnabled=false,clansEnabled=false,clanScrimmageEnabled=false,clanTeamPlayEnabled=false,clanTeamHistoryEnabled=false,clanCupEnabled=false,clanCupConsentEnabled=false,clanCupPlayEnabled=false,clanCupReplayEnabled=false,clanCupDeadlineEnabled=false,clanCupWithdrawEnabled=false,clanCupDraftEnabled=false,tournamentSessionCookie=false,progressEnabled=true,now=Date.now,onError=()=>{}},economy) {
+function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessionRevocationEnabled=false,recoveryEnabled=false,accountExportEnabled=false,clansEnabled=false,clanScrimmageEnabled=false,clanTeamPlayEnabled=false,clanTeamHistoryEnabled=false,clanCupEnabled=false,clanCupConsentEnabled=false,clanCupPlayEnabled=false,clanCupReplayEnabled=false,clanCupDeadlineEnabled=false,clanCupWithdrawEnabled=false,clanCupDraftEnabled=false,tournamentSessionCookie=false,progressEnabled=true,dailyMatchCoinCap=null,adminTokenHash=null,backupDir=null,now=Date.now,onError=()=>{}},economy) {
   if(tournamentSessionCookie===true&&(!clanCupDraftEnabled||!authority||secureCookies||publicOrigin))
    throw Error('tournament_cookie_requires_owned_local_cup');
   const accountCookie=tournamentSessionCookie===true?'snake_tournament_session':COOKIE;
@@ -129,7 +131,20 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
-    if(progressEnabled)ensureDisplayName(db);
+  if(dailyMatchCoinCap!==null&&(!Number.isSafeInteger(dailyMatchCoinCap)||dailyMatchCoinCap<0))
+    throw new RangeError('invalid_daily_match_coin_cap');
+  if(!progressEnabled&&(adminTokenHash!==null||backupDir!==null))throw Error('admin_requires_sqlite_progress');
+  if(progressEnabled)ensureDisplayName(db);
+  const hasBans=accountColumns().has('banned_at');
+  const notBanned=hasBans?' AND a.banned_at IS NULL':'';
+  const awardColumns=()=>new Set(db.prepare('PRAGMA table_info(ledger)').all().map(row=>row.name));
+  if(!awardColumns().has('requested_delta')){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(!awardColumns().has('requested_delta'))db.exec('ALTER TABLE ledger ADD COLUMN requested_delta INTEGER');
+      db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
   const lifecycle=authority?makeMatchLifecycle(db):null;
   const owner=lifecycle?randomUUID():null;
   if(lifecycle)lifecycle.markAbandoned(owner);
@@ -173,10 +188,10 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
     add:'INSERT INTO accounts(name,name_key,salt,verifier,password_kdf,balance,created_at) VALUES(?,?,?,?,?,?,?)',
     tagPassword:'UPDATE accounts SET password_kdf=? WHERE id=? AND password_kdf IS NULL',
     byId:'SELECT id,name,balance,equipped FROM accounts WHERE id=?',
-    getSession:'SELECT a.id,a.name FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_digest=? AND s.expires_at>?',
+    getSession:`SELECT a.id,a.name FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_digest=? AND s.expires_at>?${notBanned}`,
     getIdentity:`SELECT a.id,c.item AS skin FROM sessions s JOIN accounts a ON a.id=s.account_id
       LEFT JOIN cosmetics c ON c.account_id=a.id AND c.item=a.equipped
-      WHERE s.token_digest=? AND s.expires_at>?`,
+      WHERE s.token_digest=? AND s.expires_at>?${notBanned}`,
     putSession:'INSERT INTO sessions(token_digest,account_id,expires_at) VALUES(?,?,?)',
     cleanSessions:'DELETE FROM sessions WHERE expires_at<=?',
     dropSession:'DELETE FROM sessions WHERE token_digest=?',
@@ -190,44 +205,45 @@ function initializeAccounts(db,authority,{secureCookies=false,publicOrigin,sessi
     setBalance:'UPDATE accounts SET balance=? WHERE id=?',
     equip:'UPDATE accounts SET equipped=? WHERE id=?',
   }).map(([name, sql])=>[name,db.prepare(sql)]));
-  // snake-upgrade-2026-12: public leaderboard from settled ordinary timed matches only.
-// Guests, quick, training and free arena never create match_finals awards.
-// A solo round can be won by its only player, so wins need 2+ participants.
-const leaderboardStmt=progressEnabled?db.prepare(`
-WITH seats AS (
-SELECT json_extract(aw.value,'$.userId') AS account_id,json_extract(aw.value,'$.seat') AS seat,
-json_array_length(m.payload,'$.ranking') AS players,m.payload AS payload
-FROM match_finals m, json_each(m.payload,'$.awards') aw
-WHERE m.time>=? AND (? IS NULL OR json_extract(m.payload,'$.arena')=?)
-), placed AS (
-SELECT s.account_id,s.players,
-(SELECT json_extract(r.value,'$.score') FROM json_each(s.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=s.seat) AS score,
-(SELECT json_extract(r.value,'$.rank') FROM json_each(s.payload,'$.ranking') r WHERE json_extract(r.value,'$.id')=s.seat) AS place
-FROM seats s WHERE s.seat IS NOT NULL
-)
-SELECT COALESCE(a.display_name,'Игрок '||a.id) AS name,COUNT(*) AS matches,
-SUM(CASE WHEN placed.place=1 AND placed.players>=2 THEN 1 ELSE 0 END) AS wins,
-MAX(COALESCE(placed.score,0)) AS best,SUM(COALESCE(placed.score,0)) AS food
-FROM placed JOIN accounts a ON a.id=placed.account_id
-GROUP BY a.id ORDER BY wins DESC,best DESC,food DESC,a.name_key LIMIT 20`):null;
-const leaderboardPeriods={day:DAY,week:7*DAY,all:null};
-const leaderboardCache=new Map();
-function leaderboard(rawUrl){
-const params=new URL(rawUrl||'/','http://local.invalid').searchParams;
-const period=params.get('period')??'week',arena=params.get('arena');
-if(params.getAll('period').length>1||params.getAll('arena').length>1||
-   [...params.keys()].some(key=>key!=='period'&&key!=='arena')||
-   !Object.hasOwn(leaderboardPeriods,period)||(arena!==null&&arena!=='night'&&arena!=='ice'))fail(400,'invalid_leaderboard');
-const key=period+':'+(arena??''),t=now(),hit=leaderboardCache.get(key);
-if(hit&&t>=hit.at&&t-hit.at<15_000)return hit.value;
-const span=leaderboardPeriods[period];
-const rows=leaderboardStmt.all(span===null?0:t-span,arena,arena).map((r,i)=>({place:i+1,name:r.name,
-matches:Number(r.matches),wins:Number(r.wins),best:Number(r.best),food:Number(r.food)}));
-const value={period,arena,generatedAt:t,rows};
-leaderboardCache.set(key,{at:t,value});
-return value;
-}
-const txn = fn => {
+  // snake-upgrade-3: leaderboard and progress share the same fair-play rules.
+  const leaderboardStmt=progressEnabled?db.prepare('SELECT time,payload FROM match_finals WHERE time>=? AND time<=? ORDER BY time,id'):null;
+  const leaderboardNames=progressEnabled?db.prepare("SELECT id,COALESCE(display_name,'Игрок '||id) AS name FROM accounts WHERE banned_at IS NULL"):null;
+  const leaderboardPeriods={day:DAY,week:7*DAY,all:null};
+  const leaderboardCache=new Map();
+  function leaderboard(rawUrl){
+    const params=new URL(rawUrl||'/','http://local.invalid').searchParams;
+    const period=params.get('period')??'week',arena=params.get('arena');
+    if(params.getAll('period').length>1||params.getAll('arena').length>1||
+       [...params.keys()].some(key=>key!=='period'&&key!=='arena')||
+       !Object.hasOwn(leaderboardPeriods,period)||(arena!==null&&arena!=='night'&&arena!=='ice'))fail(400,'invalid_leaderboard');
+    const key=period+':'+(arena??''),t=now(),hit=leaderboardCache.get(key);
+    if(hit&&t>=hit.at&&t-hit.at<15_000)return hit.value;
+    const span=leaderboardPeriods[period],since=span===null?0:t-span;
+    // Count the whole first UTC day and both arenas before displaying a subset.
+    // Switching the leaderboard filter cannot make an exhausted win count again.
+    const from=Math.floor(since/DAY)*DAY;
+    const finals=leaderboardStmt.all(from,t).map(row=>({...JSON.parse(row.payload),time:Number(row.time)}));
+    const visible=new Map(leaderboardNames.all().map(row=>[row.id,row.name]));
+    const table=[...fairTable(finals,row=>row.time>=since&&(arena===null||row.arena===arena))]
+      .filter(([id])=>visible.has(id)).map(([id,stats])=>({id,...stats,name:visible.get(id)}));
+    table.sort((a,b)=>b.wins-a.wins||b.best-a.best||b.food-a.food||a.id-b.id);
+    const rows=table.slice(0,20).map((r,i)=>({place:i+1,name:r.name,matches:r.matches,wins:r.wins,best:r.best,food:r.food}));
+    const value={period,arena,generatedAt:t,rows};
+    leaderboardCache.set(key,{at:t,value});
+    return value;
+  }
+  const matchEarnedSince=dailyMatchCoinCap===null?null:db.prepare("SELECT COALESCE(SUM(delta),0) AS earned FROM ledger WHERE account_id=? AND action_key>='match:' AND action_key<'match;' AND time>=? AND time<?");
+  const awardEntry=db.prepare('SELECT delta,requested_delta FROM ledger WHERE account_id=? AND action_key=?');
+  const saveAward=db.prepare('INSERT INTO ledger(account_id,action_key,delta,item,time,requested_delta) VALUES(?,?,?,NULL,?,?)');
+  const bannedAccount=hasBans?db.prepare('SELECT banned_at FROM accounts WHERE id=?'):null;
+  const isBanned=id=>bannedAccount?.get(id)?.banned_at!=null;
+  function matchCoinsAllowed(id,coins,at){
+    if(isBanned(id))return 0;
+    if(!matchEarnedSince)return coins;
+    const start=Math.floor(at/DAY)*DAY;
+    return Math.max(0,Math.min(coins,dailyMatchCoinCap-Number(matchEarnedSince.get(id,start,start+DAY).earned)));
+  }
+  const txn = fn => {
     db.exec('BEGIN IMMEDIATE');
     try {const value=fn(); db.exec('COMMIT'); return value;}
     catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -415,7 +431,7 @@ const txn = fn => {
       id=prior.id;
       token=txn(()=>{
         const current=stmts.getByName.get(key);
-        if(!sameVerifiedPassword(prior,current)||prior.auth_epoch!==current.auth_epoch)fail(401,'invalid_credentials');
+        if(!sameVerifiedPassword(prior,current)||prior.auth_epoch!==current.auth_epoch||isBanned(id))fail(401,'invalid_credentials');
         // Same KDF and output: only tag the verified record. Do not change
         // salt/hash or break application rollback while the factor stays fixed.
         if(current.password_kdf===null)stmts.tagPassword.run(PASSWORD_KDF,id);
@@ -430,14 +446,15 @@ const txn = fn => {
     const user=stmts.byId.get(userId);
     if (!user) throw new RangeError('unknown_account');
     const key='match:'+matchId;
-    const previous=stmts.logged.get(userId,key);
-    if (previous) {
-      if(previous.delta!==coins) throw new RangeError('award_conflict');
-      return { applied:false, balance:user.balance };
+    const previous=awardEntry.get(userId,key);
+    if(previous){
+      if((previous.requested_delta??previous.delta)!==coins)throw new RangeError('award_conflict');
+      return {applied:false,balance:user.balance};
     }
-    const balance=user.balance+coins;
-    if (balance>LIMIT) throw new RangeError('balance_limit');
-    stmts.log.run(userId,key,coins,null,now());
+    const at=now(),granted=matchCoinsAllowed(userId,coins,at);
+    const balance=user.balance+granted;
+    if(balance>LIMIT)throw new RangeError('balance_limit');
+    saveAward.run(userId,key,granted,at,coins);
     stmts.setBalance.run(balance,userId);
     return { applied:true, balance };
   }
@@ -627,6 +644,7 @@ const txn = fn => {
       else if (method==='GET' && path==='/api/account/matches' && lifecycle) reply(res,200,{matches:recoverTimedMatches(requireUser(req).id)});
       else if (leaderboardStmt&&method==='GET' && path==='/api/account/leaderboard') reply(res,200,leaderboard(req.url));
       else if (progress?.owns(path)) await progress.handle(req,res,path,method);
+      else if (admin?.owns(path)) await admin.handle(req,res,path,method);
       else if (method==='GET' && path==='/api/account/catalog') reply(res,200,{items:CATALOG});
       else if (method==='POST' && path==='/api/account/buy') {
         requireUser(req);
@@ -653,6 +671,7 @@ const txn = fn => {
     }
     return true;
   }
+  const admin=adminTokenHash||backupDir?makeAdmin({db,now,fail,txn,readJson,reply,tokenHash:adminTokenHash,backupDir,onError,onPublicChange:()=>leaderboardCache.clear()}):null;
   return {handle,sessionUser,matchSeat,roomIdentity,awardMatch,settleMatch,enqueueMatch,drainMatchOutbox,
     ...(readClanTeamRoster?{readClanTeamRoster,readClanPlayRoster}:{}),
     ...(clanTeamMatchStore?{clanTeamMatchStore}:{}),
@@ -668,5 +687,9 @@ const txn = fn => {
     ...(cupProgress?{cupProgress}:{}),
     ...(cupDraft?{cupDraft}:{}),
     ...(lifecycle?{beginTimedMatch,abortTimedStart,commitTimedFinal}:{}),
-    close:()=>{try{db.close();}finally{authority?.close();}}};
+    close:()=>{
+      const finish=()=>{try{db.close();}finally{authority?.close();}};
+      const pending=admin?.close();
+      return pending?pending.then(finish,finish):finish();
+    }};
 }

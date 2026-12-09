@@ -86,8 +86,8 @@ test('прогресс: награда за день, задания, опыт, 
     db.close();
 
     p=await call(accounts,{url:'/api/account/progress',cookie:alice.cookie});
-    assert.equal(p.body.xp,5*(10+30+25));
-    assert.equal(p.body.level,3);
+    assert.equal(p.body.xp,5*(10+30)+3*25);
+    assert.equal(p.body.level,2);
     assert.ok(p.body.quests.every(q=>q.done),JSON.stringify(p.body.quests));
 
     let balance=p.body.balance;
