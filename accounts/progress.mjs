@@ -13,8 +13,8 @@ export const QUESTS_PER_DAY=3;
 
 export const QUEST_POOL=Object.freeze([
   Object.freeze({id:'play3',title:'Сыграй 3 матча на время',goal:3,coins:10,stat:'matches'}),
-  Object.freeze({id:'food60',title:'Съешь 60 еды за день',goal:60,coins:10,stat:'food'}),
-  Object.freeze({id:'best25',title:'Набери 25 еды в одном матче',goal:25,coins:15,stat:'best'}),
+  Object.freeze({id:'food60',title:'Набери 60 итоговых очков за день',goal:60,coins:10,stat:'food'}),
+  Object.freeze({id:'best25',title:'Набери 25 очков к концу матча',goal:25,coins:15,stat:'best'}),
   Object.freeze({id:'win1',title:'Выиграй матч у соперника',goal:1,coins:15,stat:'wins'}),
   Object.freeze({id:'ice2',title:'Сыграй 2 матча на Льду',goal:2,coins:10,stat:'ice'}),
   Object.freeze({id:'night2',title:'Сыграй 2 матча в Ночном биоме',goal:2,coins:10,stat:'night'}),
@@ -37,7 +37,7 @@ export function questsFor(key){
 // Уровень n начинается с 50·n·(n−1) опыта: 2 → 100, 3 → 300, 4 → 600, 5 → 1000…
 export const xpForLevel=n=>50*n*(n-1);
 export function levelFor(xp){let n=1;while(xpForLevel(n+1)<=xp)n++;return n;}
-// Опыт за матч: 10 за участие + съеденная еда + 25 за победу (если соперник был).
+// Опыт за матч: 10 за участие + итоговый счёт + 25 за победу (если соперник был).
 
 
 export function ensureDisplayName(db){

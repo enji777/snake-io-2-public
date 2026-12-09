@@ -127,3 +127,39 @@ test('прогресс: награда за день, задания, опыт, 
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+test('задания на счёт используют итог, а не пик до рывка',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'snake-final-score-'));
+  const dbPath=join(dir,'p.sqlite');
+  const timestamp=Date.parse('2026-12-10T12:00:00Z');
+  const accounts=createAccounts({dbPath,now:()=>timestamp});
+  let db;
+  try{
+    const player=await register(accounts,'finish_score');
+    db=new DatabaseSync(dbPath);
+    const put=db.prepare('INSERT INTO match_finals(id,payload,time) VALUES(?,?,?)');
+    function record(i,score){
+      // A 25-point peak followed by 3 points of boost cost is stored as 22.
+      put.run('score'+i,JSON.stringify({matchId:'score'+i,arena:'night',cause:'time',
+        ranking:[{id:'a',nick:'a',score,rank:1},{id:'b',nick:'b',score:4,rank:2}],
+        awards:[{userId:player.id,coins:10,seat:'a'}]}),timestamp-10000+i);
+    }
+    const quests=async()=>Object.fromEntries((await call(accounts,
+      {url:'/api/account/progress',cookie:player.cookie})).body.quests.map(q=>[q.id,q]));
+    record(1,22);
+    const before=await quests();
+    assert.deepEqual([before.best25.title,before.best25.progress,before.best25.done],
+      ['Набери 25 очков к концу матча',22,false]);
+    assert.deepEqual([before.food60.title,before.food60.progress,before.food60.done],
+      ['Набери 60 итоговых очков за день',22,false]);
+    record(2,25);
+    record(3,13);
+    const after=await quests();
+    assert.deepEqual([after.best25.progress,after.best25.done,after.food60.progress,after.food60.done],
+      [25,true,60,true]);
+  }finally{
+    db?.close();
+    accounts.close();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

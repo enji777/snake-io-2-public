@@ -40,7 +40,7 @@ test('only strict booleans are persisted and OS motion preference cannot be over
 test('keyboard controls do not intercept native fields and release on UI focus',()=>{
  const events={},doc={},canvas={},body={},boost={},nativeControl={},sync=[],angles=[];
  const scope={canvas,boostControl:boost,document:Object.assign(doc,{body,addEventListener:(name,fn)=>events['doc'+name]=fn}),
-  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{},roundPlaying:()=>true,boostKeys:new Set(),keys:new Set(),steeringSource:null,
+  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},snapshot:{players:[{id:'own',alive:true}]},roundPlaying:()=>true,boostKeys:new Set(),keys:new Set(),steeringSource:null,
   syncBoostInput:()=>sync.push([...scope.boostKeys]),setAngle:v=>angles.push(v),
   $:()=>null,clearGameInput(){scope.boostKeys.clear();scope.keys.clear();sync.push([]);}};
  runInNewContext(client.slice(client.indexOf('const directions='),client.indexOf('function aim(')),scope);
@@ -70,7 +70,7 @@ test('keyboard controls do not intercept native fields and release on UI focus',
 test('either held keyboard boost key keeps boost active until the last release',()=>{
  const events={},canvas={},boost={},body={},boostKeys=new Set(),sync=[];
  const scope={canvas,boostControl:boost,document:{body,addEventListener(){}},
-  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,
+  gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},snapshot:{players:[{id:'own',alive:true}]},
   roundPlaying:()=>true,boostKeys,keys:new Set(),syncBoostInput:()=>sync.push(boostKeys.size),
   clearGameInput(){boostKeys.clear();},
   $:()=>null};
@@ -128,4 +128,28 @@ test('touch marker is local, opt-in and clamped without claiming another finger'
  paint({...touch,pointerType:'mouse'},rect);assert.equal(marker.hidden,true);
  scope.online=false;
  paint(touch,rect);assert.equal(marker.hidden,true);
+});
+
+test('keyboard steering does not require boost but still requires a live own seat and usable connection',()=>{
+ const events={},canvas={},boostControl={disabled:true},body={},angles=[],boosts=[];
+ const own={id:'own',alive:true};
+ const scope={canvas,boostControl,document:{body,addEventListener(){}},
+  addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},
+  snapshot:{players:[own]},roundPlaying:()=>true,gameInputPageActive:()=>true,
+  keys:new Set(),boostKeys:new Set(),steeringSource:null,
+  setAngle:value=>angles.push(value),syncBoostInput:()=>boosts.push(scope.boostKeys.size),clearGameInput(){},$:()=>null};
+ runInNewContext(client.slice(client.indexOf('const directions='),client.indexOf('function aim(')),scope);
+ const press=(code,target=canvas)=>{
+  const e={code,target,prevented:false,preventDefault(){this.prevented=true}};
+  events.keydown(e);events.keyup(e);return e.prevented;
+ };
+ assert.equal(press('Space'),false);assert.equal(press('Enter',boostControl),false);
+ assert.deepEqual(boosts,[]);
+ assert.equal(press('ArrowUp'),true);assert.equal(press('KeyA'),true);
+ assert.deepEqual(angles,[-Math.PI/2,Math.PI]);
+ own.alive=false;assert.equal(press('ArrowDown'),false);
+ own.alive=true;scope.gameInputPageActive=()=>false;assert.equal(press('ArrowDown'),false);
+ scope.gameInputPageActive=()=>true;scope.roundPlaying=()=>false;assert.equal(press('ArrowDown'),false);
+ scope.roundPlaying=()=>true;scope.snapshot=null;assert.equal(press('ArrowDown'),false);
+ assert.equal(angles.length,2);
 });

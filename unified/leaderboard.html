@@ -26,6 +26,7 @@ tbody tr+tr td{border-top:1px solid #1d2546}
 td.place{font-weight:700;color:var(--muted)}
 tr.top1 td.place{color:var(--gold)}
 .status{padding:28px 16px;text-align:center;color:var(--muted)}
+.retry:not([hidden]){display:block;margin:0 auto 16px;border:1px solid var(--line);color:var(--text);min-height:44px}
 .note{margin-top:14px;color:var(--muted);font-size:.9rem}
 @media (max-width:480px){th:nth-child(5),td:nth-child(5){display:none}th,td{padding:9px 8px}}
 </style>
@@ -54,8 +55,9 @@ tr.top1 td.place{color:var(--gold)}
 <tbody id="rows"></tbody>
 </table>
 <div class="status" id="status" role="status">Загружаем…</div>
+<button type="button" class="retry" id="leaderboard-retry" hidden>Повторить загрузку</button>
 </div>
-<p class="note">Считаются обычные матчи на время с вошедшим аккаунтом. Имя для таблицы задаётся на странице «Прогресс», логины здесь не показываются. Победа засчитывается, если в матче было хотя бы два участника. Быстрый матч, тренировка и гостевые игры в таблицу не попадают.</p>
+<p class="note">Считаются обычные матчи на время с вошедшим аккаунтом. Имя для таблицы задаётся на странице «Прогресс», логины здесь не показываются. Для победы в таблице нужно первое место, не менее 5 очков в итогах и хотя бы два участника. Не больше трёх побед в день против того же состава. Быстрый матч, тренировка, бесконечная арена и гостевые игры в таблицу не попадают.</p>
 </main>
 <script type="module" src="/leaderboard.js"></script>
 </body>
