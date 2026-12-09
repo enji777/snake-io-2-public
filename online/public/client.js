@@ -3,7 +3,7 @@ import {skinFor} from './skins.js';
 import * as recovery from './recovery.js';
 import * as visuals from './visual.js';
 import * as motion from './motion.js';
-const TRAINING_REPORT_UI_BUILD='169ebd6357ddbc32';
+const TRAINING_REPORT_UI_BUILD='2cdd8feca25fccae';
 const {makeControlQueue,predictPose,interpolationPair,interpolatePlayer,advanceLocal,cameraView,cameraPoint}=motion;
 const {retryWait,streamEndReason,watchSnapshots}=recovery;
 const {collectImpacts,drawArena,drawFood,drawHead,drawImpacts}=visuals;
@@ -12,6 +12,8 @@ const collectFoodBursts=visuals.collectFoodBursts??(()=>[]);
 const drawFoodBursts=visuals.drawFoodBursts??(()=>{});
 const drawMagnetPickup=visuals.drawMagnetPickup??(()=>{});
 const drawMagnetAura=visuals.drawMagnetAura??(()=>{});
+const drawGameplayPickup=visuals.drawGameplayPickup??(()=>{});
+const gameplayBoost=motion.gameplayBoost??((_frame,_player,pressed)=>Boolean(pressed));
 const drawBodyShieldPickup=visuals.drawBodyShieldPickup??(()=>{});
 const drawBodyShieldAura=visuals.drawBodyShieldAura??(()=>{});
 const drawBodyShieldBreak=visuals.drawBodyShieldBreak??(()=>{});
@@ -27,6 +29,34 @@ const trailVisible=visuals.makeTrailVisibility?.()??(()=>true);
 const $=id=>document.getElementById(id);
 const canvas=$('board'),ctx=canvas.getContext('2d');
 const form=$('join'), params=new URLSearchParams(location.search);
+const gameplayLobby=$('room-mode')?.dataset?.gameplayV2==='1';
+if(gameplayLobby){
+ const sandbox=$('room-mode')?.querySelector('option[value="sandbox"]');
+ const note=$('room-mode-details')?.querySelector('.mode-sandbox');
+ if(sandbox)sandbox.textContent='Бесконечная арена · боты и бонусы';
+ if(note)note.textContent='Боты и бонусы. Без таймера, рейтинга и наград.';
+}
+function gameplayKills(player){return Number.isSafeInteger(player?.kills)&&player.kills>=0?' ⚔ '+player.kills:'';}
+let lastGameplayAnnouncement=-Infinity,gameplayFeedKey='',gameplayLastAnnounced='';
+function paintGameplayFeed(frame,now){
+ const list=$('gameplay-feed'),announcement=$('gameplay-announcement');
+ if(!list||!announcement)return;
+ const rows=motion.gameplayFeed?.(frame)??[];
+ const key=JSON.stringify(rows);
+ if(key!==gameplayFeedKey){
+  gameplayFeedKey=key;list.hidden=rows.length===0;
+  list.replaceChildren(...rows.map(row=>{
+   const el=document.createElement('li');el.textContent=row.text;return el;
+  }));
+ }
+ if(!frame||frame.rules!=='v2'){
+  gameplayLastAnnounced='';lastGameplayAnnouncement=-Infinity;announcement.textContent='';return;
+ }
+ const current=rows.at(-1);
+ if(current&&current.key!==gameplayLastAnnounced&&!document.hidden&&now-lastGameplayAnnouncement>=1000){
+  gameplayLastAnnounced=current.key;lastGameplayAnnouncement=now;announcement.textContent=current.text;
+ }
+}
 // Available only in the explicitly enabled local experiment document.
 const wideEntry=document.getElementById('wide-training'),wideChallengeEntry=document.getElementById('wide-challenge');
 const wideHeader={'X-Snake-Wide-Training':'1'};
@@ -44,7 +74,7 @@ function magnetLeft(p){
 function bodyShieldBreakLeft(p){
  return p?.alive===true&&Number.isSafeInteger(p.bodyShieldBrokenMs)&&p.bodyShieldBrokenMs>0?p.bodyShieldBrokenMs:0;
 }
-let powersHud=null,magnetHud=null,magnetLabel=null,magnetClock=null,bodyShieldHud=null;
+let powersHud=null,magnetHud=null,magnetLabel=null,magnetClock=null,bodyShieldHud=null,gameplayPowersHud=null;
 function createPowerHud(id,role){
  if(!powersHud){
   powersHud=document.createElement('div');powersHud.className='training-power-huds';canvas.after(powersHud);
@@ -128,6 +158,20 @@ function paintTrainingPowers(frame,player){
  paintTrainingEdge(training?player:null);
  paintMagnet(wide?frame:null,wide?player:null);
  paintBodyShield(wide?frame:null,wide?player:null);
+
+}
+
+function paintGameplayPowers(frame,player){
+ const texts=online&&gameInputPageActive()?(motion.gameplayPowers?.(frame,player)??[]):[];
+ if(texts.length&&!gameplayPowersHud){
+  gameplayPowersHud=createPowerHud('gameplay-powers','timer');
+  gameplayPowersHud.setAttribute('aria-live','off');
+ }
+ if(gameplayPowersHud){
+  const text=texts.join(' · ');
+  if(gameplayPowersHud.textContent!==text)gameplayPowersHud.textContent=text;
+  if(gameplayPowersHud.hidden!==!text)gameplayPowersHud.hidden=!text;
+ }
 }
 
 // Portal movement is an authoritative discontinuity, not a local animation.
@@ -1140,7 +1184,7 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
  const resultsKey=JSON.stringify([session?.id,ranking]);
  if(list.dataset.results!==resultsKey){
   list.dataset.results=resultsKey;
-  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+' ед.';if(p.id===session?.id)el.className='result-own';el.append(rank,nick,score);return el;}));
+  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+' ед.'+(snapshot?.rules==='v2'?gameplayKills(p):'');if(p.id===session?.id)el.className='result-own';el.append(rank,nick,score);return el;}));
  }
  if(newResults)list.scrollTop=0;
 }
@@ -1279,8 +1323,8 @@ for(const id of ['lobby-refresh-client','room-directory-refresh-client'])$(id)?.
 function returnToLobby(msg='',needsAccess=false){
   parkArenaFrames();
   resetRoomActions();
-  resetInviteFallback();paintWaitingRoster();paintStartRosterNote(null);paintLinkInterruption();
-  resetTrainingLesson();resetWideChallenge();paintTrainingPowers();resetPortalTracking();hidePracticeBest();practiceBestShown=null;
+  resetInviteFallback();paintWaitingRoster();paintStartRosterNote(null);paintLinkInterruption();paintGameplayFeed(null,0);
+  resetTrainingLesson();resetWideChallenge();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();resetPortalTracking();hidePracticeBest();practiceBestShown=null;
   worldW=1024;worldH=704;
   resetAudioFrame();resetLinkQuality();
   const wasFocused=document.activeElement===document.body||$('game').contains(document.activeElement);
@@ -1319,8 +1363,8 @@ function recoverLocator(){
 }
 function beginSession(p,trainingLesson=null,withWideChallenge=false){
   cancelSoundTest();resetLocalFrameReport();minimapAnchor=0;resetRoomActions();
-  resetInviteFallback();paintWaitingRoster();paintStartRosterNote(null);paintLinkInterruption();
-  resetTrainingLesson();paintTrainingPowers();resetPortalTracking();hidePracticeBest();practiceBestShown=null;
+  resetInviteFallback();paintWaitingRoster();paintStartRosterNote(null);paintLinkInterruption();paintGameplayFeed(null,0);
+  resetTrainingLesson();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();resetPortalTracking();hidePracticeBest();practiceBestShown=null;
   const wide=wideTraining(p);
   resetWideChallenge(wide&&p.quick!==true&&withWideChallenge);
   worldW=wide?1536:1024;worldH=wide?1056:704;
@@ -2274,7 +2318,7 @@ async function connect(s){
   }catch{/* Failed or stalled request: try again while the session is retained. */}
   finally{watch.stop();my.abort();}
   if(!current())return;
-  online=false;resetRoomReadiness();syncRoomActionButtons();clearRoomRefreshOffer();paintWaitingRoster();paintStartRosterNote(null);paintTrainingPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);resetAudioFrame();resetLinkQuality();pauseQuickWait();clearGameInput();$('boost').disabled=true;queueArenaFrame();
+  online=false;resetRoomReadiness();syncRoomActionButtons();clearRoomRefreshOffer();paintWaitingRoster();paintStartRosterNote(null);paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);resetAudioFrame();resetLinkQuality();pauseQuickWait();clearGameInput();$('boost').disabled=true;queueArenaFrame();
   if(!retainShownFinal('Переподключаюсь…')){
     paintRoundDeadline(null,false);
     overlay('Связь прервалась. Переподключаюсь…');
@@ -2488,13 +2532,14 @@ if(readiness)readiness.onclick=async()=>{
  }catch{if(readyFlight===attempt&&session===seat&&canSetReady(snapshot?.round))readyProblem=attempt;}
  finally{if(readyFlight===attempt){readyFlight=null;paintRoomReady(snapshot?.round);}}
 };
-function defeatLabel(own){
+function defeatLabel(own,v2=false){
  if(!own||own.alive!==false)return '';
+ if(v2&&typeof own.defeatedBy==='string')return 'Тебя поймал: '+own.defeatedBy;
  return own.defeat==='wall'?'Столкновение со стеной':own.defeat==='snake'?'Столкновение со змеёй':'';
 }
 let spectateView=null;
 function paintSpectator(target){
- const reason=defeatLabel(snapshot?.players.find(p=>p.id===session?.id));
+ const reason=defeatLabel(snapshot?.players.find(p=>p.id===session?.id),snapshot?.rules==='v2');
  const other=target&&online&&!deviceControlsUnavailable()&&motion.nextSpectator?.(snapshot?.players,target.id);
  overlay(reason?reason+' · смотри до финала':roundRu.spectate,false,'',[],'','',false,false,false,
   {nick:target?.nick,canSwitch:Boolean(other)});
@@ -2591,9 +2636,9 @@ function paintRound(r,own){
  const secs=Math.max(0,Math.ceil(r?.leftMs/1000));
  const missing=paintRoundClock(r,secs);
  if(!r)return false;
- const ctrl=$('boost'),boostDisabled=r.phase!=='active'||!own.alive||deviceControlsUnavailable();
- if(ctrl.disabled!==boostDisabled)ctrl.disabled=boostDisabled;
- if(boostDisabled&&boosting)clearGameInput();
+ const blocked=r.phase!=='active'||!own.alive||deviceControlsUnavailable();
+ paintGameplayBoost(own,blocked);
+ if(blocked&&boosting)clearGameInput();
  const track=r.number+':'+r.phase;
  if(track!==paintedRound){
   paintedRound=track;
@@ -2618,7 +2663,7 @@ function paintRound(r,own){
  else if(r.phase==='finished'){
   const player=r.ranking.find(p=>p.id===session.id);
   const title=!player?roundRu.final:r.ranking.length===1?roundRu.soloScore(player.score):r.ranking.filter(p=>p.rank===1).length>1&&player.rank===1?roundRu.tie:player.rank===1?roundRu.win:roundRu.place(player.rank);
-  const context=[roundResultContext(r),player?defeatLabel(own):''].filter(Boolean).join(' · '),note=roundRewardNote(r);
+  const context=[roundResultContext(r),player?defeatLabel(own,snapshot?.rules==='v2'):''].filter(Boolean).join(' · '),note=roundRewardNote(r);
   const rewardMode=Boolean(note&&session.mode==='timed'&&!session.quick&&!session.training&&!r.training);
   const rewardProfile=rewardMode&&session.guestEntry!==true;
   const guestOffer=rewardMode&&session.guestEntry===true;
@@ -2701,18 +2746,21 @@ function roundRewardNote(r){
   session.guestEntry===true?roundRu.guestReward:
   roundRu.profileReward;
 }
-function scoreboardRows(players,seatId,showPlace,queued){
+function scoreboardRows(players,seatId,showPlace,queued,v2=false,endless=false){
  // Reservations occupy room seats but are not current-round competitors.
  const leaders=(queued?.length?players.filter(p=>!queued.includes(p.id)):players.slice()).sort((a,b)=>b.score-a.score);
  const own=leaders.find(p=>p.id===seatId);
  // Eight human seats plus the two training bots at most. Keep self first
  // even in a legacy frame with extra records, and keep the list scrollable.
+ if(endless)return leaders.filter(p=>p.alive).slice(0,5).map(p=>({
+  own:p.id===seatId,text:(p.id===seatId?'Ты':p.nick+(p.bot?' [бот]':''))+': '+p.score+gameplayKills(p)
+ }));
  const peers=leaders.filter(p=>p.id!==seatId).slice(0,own?9:10);
- const rows=peers.map(p=>({own:false,text:p.nick+(p.bot?' [бот]':'')+': '+p.score}));
+ const rows=peers.map(p=>({own:false,text:p.nick+(p.bot?' [бот]':'')+': '+p.score+(v2?gameplayKills(p):'')}));
  if(own){
   // Live place is provisional, but ties follow the real final's convention.
   const place=showPlace?' · №'+(1+leaders.filter(p=>p.score>own.score).length):'';
-  rows.unshift({own:true,text:'Ты: '+own.score+place});
+  rows.unshift({own:true,text:'Ты: '+own.score+place+(v2?gameplayKills(own):'')});
  }
  return rows;
 }
@@ -2736,45 +2784,60 @@ function liveMatchChase(players,own,queued){
  return tied?'Делишь лидерство на табло':'Лидер на табло';
 }
 const scoreboardContent=new WeakMap();
-function updateScoreboardContent(node,players,seatId,active,chase,queued){
+function updateScoreboardContent(node,players,seatId,active,chase,queued,v2=false,endless=false){
   const before=scoreboardContent.get(node),queue=queued??[];
-  if(before?.seatId===seatId&&before.active===active&&before.chase===chase&&
+  if(before?.seatId===seatId&&before.active===active&&before.chase===chase&&before.v2===v2&&before.endless===endless&&
      before.queue.length===queue.length&&queue.every((id,i)=>id===before.queue[i])&&
      before.players.length===players.length&&players.every((p,i)=>{
        const q=before.players[i];
-       return p.id===q.id&&p.nick===q.nick&&p.score===q.score&&Boolean(p.bot)===q.bot;
+       return p.id===q.id&&p.nick===q.nick&&p.score===q.score&&Boolean(p.bot)===q.bot&&(!v2||p.kills===q.kills)&&(!endless||p.alive===q.alive);
      }))return false;
-  scoreboardContent.set(node,{seatId,active,chase,queue:[...queue],
-    players:players.map(({id,nick,score,bot})=>({id,nick,score,bot:Boolean(bot)}))});
+  scoreboardContent.set(node,{seatId,active,chase,v2,endless,queue:[...queue],
+    players:players.map(({id,nick,score,bot,kills,alive})=>({id,nick,score,bot:Boolean(bot),kills,alive}))});
   return true;
+}
+function paintGameplayBoost(player,blocked){
+ const ctrl=$('boost'),v2=snapshot?.rules==='v2';
+ const noMass=v2&&!blocked&&!gameplayBoost(snapshot,player,true);
+ const disabled=blocked||noMass,label=noMass?'Нужна масса':'Рывок';
+ if(ctrl.disabled!==disabled)ctrl.disabled=disabled;
+ if(ctrl.textContent!==label)ctrl.textContent=label;
+ if(noMass&&boosting){
+  boostKeys.clear();
+  const id=boostPointer;boostPointer=null;setBoost(false);
+  try{if(id!==null&&ctrl.hasPointerCapture?.(id))ctrl.releasePointerCapture(id);}catch{/* Already released. */}
+ }
 }
 function paintHud(){
   if(!snapshot||!session)return;
   const own=snapshot.players.find(p=>p.id===session.id);if(!own)return;
   noteRespawnSnapshot(own);
+  if(snapshot.rules==='v2'){paintGameplayFeed(snapshot,performance.now());paintGameplayPowers(snapshot,own);}
   const queued=snapshot.round?.lobby?.queued,waiting=queued?.includes(own.id)===true;
   // Unchanged values need no DOM writes on the snapshot clock.
   const score=$('score'),scoreText=waiting?'—':String(own.score);
   if(score.textContent!==scoreText)score.textContent=scoreText;
+  const v2=snapshot.rules==='v2',endless=v2&&!snapshot.round,kills=$('gameplay-kills');
+  const killText=v2&&!waiting?gameplayKills(own).trim():'';
+  if(kills){if(kills.hidden!==!killText)kills.hidden=!killText;if(kills.textContent!==killText)kills.textContent=killText;}
   const activeSkin=skinFor(own.skin),skinLabel=$('player-skin');
   if(skinLabel.hidden!==!activeSkin)skinLabel.hidden=!activeSkin;
   const label=activeSkin?'Облик: '+activeSkin.name:'';
   if(skinLabel.textContent!==label)skinLabel.textContent=label;
   if(!paintRound(snapshot.round,own)&&online){
-   const ctrl=$('boost'),boostDisabled=!own.alive||deviceControlsUnavailable();
-   if(ctrl.disabled!==boostDisabled)ctrl.disabled=boostDisabled;
-   if(own.alive)overlay();else{clearGameInput();overlay(defeatLabel(own)||'Змейка выбыла',true);}
+   paintGameplayBoost(own,!own.alive||deviceControlsUnavailable());
+   if(own.alive)overlay();else{clearGameInput();overlay(defeatLabel(own,snapshot.rules==='v2')||'Змейка выбыла',true);}
   }
   const active=snapshot.round?.phase==='active';
   const chasing=Boolean(active&&online&&!deviceControlsUnavailable()&&session.mode==='timed'&&
     !session.training&&!snapshot.round.training&&own.alive);
   const scores=$('scores');
-  const scoreLabel=waiting?'Счёт игроков в текущем раунде':'Твой счёт и соперники';
+  const scoreLabel=endless?'Пять лидеров арены':waiting?'Счёт игроков в текущем раунде':'Твой счёт и соперники';
   if(scores.getAttribute?.('aria-label')!==scoreLabel)scores.setAttribute?.('aria-label',scoreLabel);
   // Position-only snapshots do not change the scoreboard. Preserve server
   // roster order on ties and recompute for score, seat or phase changes.
-  if(!updateScoreboardContent(scores,snapshot.players,session.id,active,chasing,queued))return;
-  const rows=scoreboardRows(snapshot.players,session.id,active,queued);
+  if(!updateScoreboardContent(scores,snapshot.players,session.id,active,chasing,queued,v2,endless))return;
+  const rows=scoreboardRows(snapshot.players,session.id,active,queued,v2,endless);
   const chase=chasing?liveMatchChase(snapshot.players,own,queued):'';
   const key=JSON.stringify([rows,chase]);
   if(scores.dataset.rows!==key){
@@ -2820,10 +2883,10 @@ function drawOwn(p,now,dt,connected){
         const age=Math.max(0,now-latestAt);
         const lookAhead=Math.min(75,(responseMs??30)*.42);
         const remaining=Math.max(0,150-age);
-        const target=predictPose(p,Number.isFinite(p.turn)?p.turn:angle,!!p.boost,(age+lookAhead)/1000,snapshot.world,session.arena);
+        const target=predictPose(p,Number.isFinite(p.turn)?p.turn:angle,gameplayBoost(snapshot,p,p.boost),(age+lookAhead)/1000,snapshot.world,session.arena);
         if(!pose||Math.hypot(pose.x-p.x,pose.y-p.y)>60)pose={...target};
         else {
-          pose=advanceLocal(pose,angle,boosting,Math.min(dt,remaining)/1000,snapshot.world,session.arena);
+          pose=advanceLocal(pose,angle,gameplayBoost(snapshot,p,boosting),Math.min(dt,remaining)/1000,snapshot.world,session.arena);
           const correction=1-Math.exp(-dt/(p.ack<seq?190:95));
           pose.x+=(target.x-pose.x)*correction;pose.y+=(target.y-pose.y)*correction;
           if(session.arena==='ice'&&p.ack>=seq){
@@ -2939,7 +3002,8 @@ function render(now){
       watchedId=target.id;
     }
   }
-  view=cameraView({width:worldW,height:worldH},{width:viewport.width,height:viewport.height,portrait:portrait.matches,wide},cameraTarget,animated?view:null,dt);
+  view=cameraView({width:worldW,height:worldH},{width:viewport.width,height:viewport.height,portrait:portrait.matches,wide},cameraTarget,animated?view:null,dt,
+    snapshot?.rules==='v2'?motion.gameplayZoom?.((watchedId?snapshot.players.find(p=>p.id===watchedId):own)?.body?.length??12):null);
   const sx=canvas.width/view.width,sy=canvas.height/view.height;
   ctx.setTransform(sx,0,0,sy,-view.x*sx,-view.y*sy);
   ctx.drawImage(gridLayer,0,0,worldW,worldH);
@@ -2971,7 +3035,16 @@ function render(now){
         }
       }
     }
-    const effectView=view.portrait||wide?view:null;
+    if(snapshot.rules==='v2'){
+      for(const pickup of Array.isArray(snapshot.bonuses)?snapshot.bonuses:[]){
+        if(!pickup||!Number.isFinite(pickup.x)||!Number.isFinite(pickup.y)||
+           pickup.x<0||pickup.x>worldW||pickup.y<0||pickup.y>worldH)continue;
+        if(pickup.kind==='magnet')drawMagnetPickup(ctx,pickup,now,quiet,view);
+        else drawGameplayPickup(ctx,pickup,view);
+      }
+      if(ownDraw&&magnetLeft(own))drawMagnetAura(ctx,ownDraw,now,quiet);
+    }
+    const effectView=view.portrait||wide||view.adaptive?view:null;
     drawImpacts(ctx,impacts,now,quiet||!connected,effectView);
     drawFoodBursts(ctx,foodBursts,now,quiet||!connected,effectView);
     ctx.font='bold 15px system-ui';ctx.textAlign='center';
@@ -3008,7 +3081,7 @@ function render(now){
       // A distant head doesn't imply a distant tail; body visibility was
       // resolved independently above, including the interpolated old trail.
       if(!own&&!watched&&!near)continue;
-      const wake=showBoost&&(own?boosting:p.boost)&&near;
+      const wake=showBoost&&(own?gameplayBoost(snapshot,p,boosting):p.boost)&&near;
       const head={x,y,heading,color:p.color,own,shield:p.shield,boost:wake,arena,watched};
       const visible=own||watched||x>=view.x&&x<=view.x+view.width&&y>=view.y&&y<=view.y+view.height;
       const label=visible?(p.bot?p.nick+' [бот]':p.nick):'';
@@ -3129,7 +3202,7 @@ function waitForPlayableFrame(now,threshold,recordLiveGap=false){
   parkSnapshotMusic();
   pose=null;clearGameInput();paintNetworkStatus();paintLinkInterruption(round);
   if(round?.phase==='countdown')overlay(roundRu.countdownOffline);
-  paintTrainingPowers();parkTrainingLesson();paintWideChallenge(null);
+  paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();parkTrainingLesson();paintWideChallenge(null);
   syncRoomActionButtons();boostControl.disabled=true;
  }
 }
@@ -3137,9 +3210,9 @@ function resumeArenaView(){
  waitForPlayableFrame(performance.now(),foregroundFreshnessMs);
  queueArenaFrame();
 }
-document.addEventListener('visibilitychange',()=>{resetLinkQuality();resetFps();if(document.hidden){parkArenaFrames();paintTrainingPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();clearGameInput();}else resumeArenaView();});
+document.addEventListener('visibilitychange',()=>{resetLinkQuality();resetFps();if(document.hidden){parkArenaFrames();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();clearGameInput();}else resumeArenaView();});
 addEventListener('offline',()=>{
- noteBrowserOffline();parkSnapshotMusic();resetFrameTiming();paintTrainingPowers();paintWideChallenge(null);resetRoomReadiness();paintStartRosterNote(null);
+ noteBrowserOffline();parkSnapshotMusic();resetFrameTiming();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();paintWideChallenge(null);resetRoomReadiness();paintStartRosterNote(null);
  if(session)syncRoomActionButtons();
  if(session&&snapshot?.round){
   const missing=paintRoundClock(snapshot.round);
@@ -3153,7 +3226,7 @@ addEventListener('offline',()=>{
  if(session){boostControl.disabled=true;queueArenaFrame();}
 });
 addEventListener('online',paintNetworkStatus);
-addEventListener('pagehide',()=>{quickPageParked=true;resetFrameTiming();parkArenaFrames();clearGameInput();resetInviteFallback();paintTrainingPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();});
+addEventListener('pagehide',()=>{quickPageParked=true;resetFrameTiming();parkArenaFrames();clearGameInput();resetInviteFallback();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();});
 addEventListener('pageshow',()=>{quickPageParked=false;resumeArenaView();});
 async function openTrainingFromQuick(){
  const seat=session,leave=$('leave');

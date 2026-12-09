@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Змейка.io — админка</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--card:#141b33;--line:#26305a;--text:#e8ecff;--muted:#9aa6d6;--accent:#7df0b6;--bad:#ff8a8a;--warn:#f9d883}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:1.4rem}h2{margin:0 0 10px;font-size:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.metric{background:#0e1430;border-radius:10px;padding:10px}
+.metric b{display:block;font-size:1.5rem}
+.muted{color:var(--muted);font-size:.85rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:7px 8px;text-align:left;border-top:1px solid #1d2546;white-space:nowrap}
+th{color:var(--muted);font-weight:600;border-top:0}
+td.num,th.num{text-align:right}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 220px;font:inherit;color:var(--text);background:#0e1430;border:1px solid var(--line);border-radius:9px;padding:8px 11px;min-height:38px}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:8px 12px;min-height:38px;cursor:pointer;background:var(--accent);color:#08131f}
+button.ghost{background:var(--line);color:var(--text)}
+button.danger{background:var(--bad);color:#2a0b0b}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tag{display:inline-block;padding:1px 7px;border-radius:99px;background:var(--bad);color:#2a0b0b;font-size:.75rem;font-weight:700}
+.msg{min-height:1.2em;color:var(--muted)}.msg.bad{color:var(--bad)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Админка</h1><div><button type="button" class="ghost" id="logout" hidden>Выйти</button></div></header>
+
+<section class="card" id="login">
+<h2>Вход</h2>
+<p class="muted">Нужен админ-токен. На сервере хранится только его SHA-256 (переменная SNAKE_ADMIN_TOKEN_SHA256). Токен хранится только в этой вкладке.</p>
+<form id="login-form"><input id="token" type="password" autocomplete="off" aria-label="Админ-токен" placeholder="Админ-токен"><button type="submit">Войти</button></form>
+</section>
+
+<div id="panel" hidden style="display:grid;gap:14px">
+<section class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Сводка</h2>
+<div style="display:flex;gap:8px"><button type="button" class="ghost" id="refresh">Обновить</button><button type="button" class="ghost" id="backup">Резервная копия сейчас</button></div></div>
+<div class="grid" id="metrics" style="margin-top:12px"></div>
+</section>
+
+<section class="card"><h2>Последние 14 дней</h2>
+<table><thead><tr><th>День (UTC)</th><th class="num">Новые аккаунты</th><th class="num">Матчи</th><th class="num">Игроки</th></tr></thead><tbody id="series"></tbody></table>
+<p class="muted">Считаются аккаунты и обычные матчи на время. Гости, быстрый матч и тренировка сюда не попадают.</p>
+</section>
+
+<section class="card"><h2>Монеты сегодня</h2>
+<table><thead><tr><th>Источник</th><th class="num">Сумма</th><th class="num">Операций</th></tr></thead><tbody id="coins"></tbody></table>
+</section>
+
+<section class="card"><h2>Игроки</h2>
+<form id="search-form"><input id="query" aria-label="Поиск" placeholder="Логин, игровое имя или ID"><button type="submit">Найти</button></form>
+<table style="margin-top:10px"><thead><tr><th>ID</th><th>Логин</th><th>Имя</th><th class="num">Баланс</th><th>Создан</th><th></th></tr></thead><tbody id="accounts"></tbody></table>
+</section>
+
+<section class="card"><h2>Журнал действий</h2>
+<table><thead><tr><th>Когда</th><th>Действие</th><th>Аккаунт</th><th>Детали</th></tr></thead><tbody id="log"></tbody></table>
+</section>
+</div>
+<div class="msg" id="msg" role="status"></div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

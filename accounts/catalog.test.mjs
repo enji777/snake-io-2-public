@@ -7,7 +7,8 @@ import {makeUnifiedServer} from '../server.mjs';
 
 test('six server-owned colours share one cosmetic catalog; the defaults remain stable',()=>{
  assert.equal(CATALOG,postgresCatalog);
- assert.equal(CATALOG.length,6);assert.equal(new Set(CATALOG.map(x=>x.color)).size,6);
+ assert.equal(CATALOG.length,12);assert.equal(new Set(CATALOG.map(x=>x.color)).size,12);
+ assert.deepEqual(CATALOG.slice(6).map(x=>[x.id,x.price]),[['lime',80],['copper',110],['cobalt',120],['ruby',130],['amethyst',140],['snow',160]]);
  assert.deepEqual(CATALOG.slice(0,3).map(x=>[x.id,x.price]),[['mint',60],['sunset',100],['nebula',150]]);
  assert.equal(skinFor(null),null);
  for(const skin of CATALOG){

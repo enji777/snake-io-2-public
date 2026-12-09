@@ -585,7 +585,12 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
 #join #room-directory[open]>summary{min-height:44px;border:0}
 #join #room-directory .room-directory-body{margin:8px 0 0}
 .arcade-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #42616a;gap:4px;padding-top:1px}
-.arcade-links button{border:0;background:none;color:#e2e8ee;font-size:.74rem;min-width:0;padding:4px;overflow-wrap:anywhere}
+.arcade-links:has(>a){grid-template-columns:repeat(4,minmax(0,1fr))}
+.arcade-links:has(>a[href="/progress"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:480px){.arcade-links:has(>a[href="/progress"]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+.arcade-links a{display:grid;place-items:center;text-align:center;text-decoration:none;min-height:44px}
+.arcade-links a:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.arcade-links button,.arcade-links a{border:0;background:none;color:#e2e8ee;font-size:.74rem;min-width:0;padding:4px;overflow-wrap:anywhere}
 #room-editor-title{margin:0 0 7px;font-size:1rem;line-height:1.2;color:#eff8f5;scroll-margin-block-start:12px}
 #room-editor-title:focus{outline:2px solid #caff66;outline-offset:3px}
 .arcade-editor-link{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #4d777f;border-radius:8px;
@@ -644,3 +649,21 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
   padding:8px 10px;border:1px solid #6f8889;border-radius:12px;background:#1a3036;color:#edf6f1}
 #lobby-capacity-copy{margin:0;font-size:.86rem;overflow-wrap:anywhere}
 :is(#lobby-browse-existing-rooms,#lobby-capacity-classic){white-space:normal;min-height:44px;justify-self:start;max-width:100%;text-align:left}
+
+/* Below either minimap corner. Read-only and bounded, even with long names. */
+#gameplay-feed {
+ position:absolute;z-index:1;inset:85px auto auto 10px;
+ list-style:none;margin:0;padding:0;max-width:min(65%,22rem);max-height:45%;overflow:hidden;
+ pointer-events:none;font-size:clamp(.65rem,2.7vw,.85rem);color:#fff4d8;
+}
+#gameplay-feed li {
+ margin-bottom:3px;padding:.2em .5em;background:#17283de8;border:1px solid #fff4d844;
+ border-radius:.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#gameplay-announcement {
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+ clip-path:inset(50%);white-space:nowrap;
+}
+#gameplay-powers{color:#d9f9ff;border-color:#94dcff;}
+#gameplay-kills{font-weight:750;color:#ffe9a8;white-space:nowrap;}
+#gameplay-kills:not([hidden]){display:inline-block;}

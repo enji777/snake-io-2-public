@@ -470,3 +470,14 @@ export function makeTrailVisibility(){
   return !(maxX<left-pad||minX>right+pad||maxY<top-pad||minY>bottom+pad);
  };
 }
+
+// Static silhouettes remain legible on both arenas at low effects.
+export function drawGameplayPickup(g,{kind,x,y},view=null){
+  if((kind!=='speed'&&kind!=='double')||effectOutside(view,x,y,22))return;
+  g.save();
+  g.fillStyle='#192837';g.strokeStyle=kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=2.4;
+  g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
+  g.fillStyle=g.strokeStyle;g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(kind==='speed'?'⚡':'×2',x,y+1);
+  g.restore();
+}

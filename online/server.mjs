@@ -5,7 +5,7 @@ import {makeOwnedTimingRing} from './owned-timing.mjs';
 import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {makeRoom, addPlayer, applyInput, respawn, snapshot, step, expirePlayer} from './game.mjs';
+import {makeRoom, addPlayer, applyInput, respawn, snapshot, step, expirePlayer, addQuickBot} from './game.mjs';
 import {createRound,startRound,prepareRound,publishRound,tickRound,roundView} from './round.mjs';
 import {skinFor} from './public/skins.js';
 import {isRewardRoom,eligibleSeats} from './match-eligibility.mjs';
@@ -49,8 +49,12 @@ const gameView=room=>{
         ...(hostDisconnected?{hostDisconnected:true}:{}),
         ...(connecting.length?{connecting}:{}),...(disconnected.length?{disconnected}:{})}};
   }
+  if(room.rulesV2&&round?.phase==='finished'){
+    round={...round,ranking:round.ranking.map(p=>({...p,kills:room.displayKills?.get(p.id)??0}))};
+  }
   return {...snapshot(room),round:room.pendingFinal?{...round,phase:'settling',ranking:[],cause:null}:round};
 };
+import {cleanNick,nickAllowed} from './nick-filter.mjs';
 import {renderLobbyHelp} from './lobby-help.mjs';
 import {makePinnedStockUi,ownsLocalUiRequest} from './stock-ui-bundle.mjs';
 import {makeStaticEncoder} from './static-encoding.mjs';
@@ -102,7 +106,7 @@ export function readOwnedRoundDiagnostics(server){
  return ownedRoundDiagnostics.get(server)?.()??null;
 }
 
-export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120000,quickLeaseMs=15000,roundOptions,handleExtra,matchAccounts,secureResumeCookies=false,resumeOrigin,privateSnapshotWireV2=false,privateSnapshotWireV3=false,privateReadiness=false,readinessAuthorityAvailable,privateRoundDiagnostics=false,privateWideTraining=false,stagedWideTrainingRequest,localPinnedUi=false,localStaticGzip=false}={},ownedStageConfig){
+export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120000,quickLeaseMs=15000,quickBotFillMs=0,gameplayV2=false,roundOptions,handleExtra,matchAccounts,secureResumeCookies=false,resumeOrigin,privateSnapshotWireV2=false,privateSnapshotWireV3=false,privateReadiness=false,readinessAuthorityAvailable,privateRoundDiagnostics=false,privateWideTraining=false,stagedWideTrainingRequest,localPinnedUi=false,localStaticGzip=false}={},ownedStageConfig){
   const staticEncoder=localStaticGzip===true&&!localPinnedUi?makeStaticEncoder([...assets].map(([path,body])=>[path,body,types[path]])):null;
   const rooms=new Map(),resStreams=new Set(),joinLimits=new Map();
   const quickAdmissions=makeQuickAdmissions(),roomPasswords=makeRoomPasswords();
@@ -204,6 +208,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
         if(Object.hasOwn(data,'roomName')){
           if(code||quick||data.mode==='training')return error(400,'invalid_room_name');
           roomName=parseRoomName(data.roomName);
+if(roomName&&!nickAllowed(roomName))return error(400,'invalid_room_name');
           if(roomName===null)return error(400,'invalid_room_name');
         }
         if(!roomAccessKinds.has(access)||(code&&Object.hasOwn(data,'roomAccess'))||
@@ -217,7 +222,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
            req.headers[wideHeader]!=='1'||!wideTrainingRequest(req)))return error(400,'invalid_practice');
         if(quick&&code)return error(400,'quick_code_not_allowed');
         if(quick&&maxPlayers<2)return error(503,'quick_unavailable');
-        const nick=nickOf(data.nick)||'Змейка';
+        const nick=cleanNick(nickOf(data.nick))||'Змейка';
         let room, identity;
         if(code){
           if(!codeRe.test(code))return error(400,'invalid_room');
@@ -280,6 +285,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
           if(!room){
             if(rooms.size>=maxRooms)return error(503,'room_limit');
             room=makeRoom(newCode(rooms),arena,data.mode==='training',wide);
+            if(gameplayV2&&!wide)room.rulesV2=true;
             if(quick)room.quick=true;
             if(roomName)room.name=roomName;
             if(access==='open'||access==='password')room.directoryAccess=access;
@@ -289,6 +295,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
           }
         }
         if(room.players.size>=(room.quick?2:maxPlayers))return error(409,'room_full');
+        if(room.quick){room.quickSoloSince=null;room.quickSoloLink=null;}
         room.touched=Date.now();const p=addPlayer(room,nick,{deferSpawn:nextRound});if(room.round)p.alive=false;
         // Quick is a guest mode, including requests carrying an account cookie.
         if(isRewardRoom(room)&&identity?.rewardSeat)p.rewardSeat=identity.rewardSeat;
@@ -348,7 +355,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
         p.hasStreamed=true;
         p.leaveAfterRound=false;
         if(room.quick)p.quickEverStreamed=true;
-        const wire=room.wideTraining?null:offeredSnapshotWire(req,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req));
+        const wire=room.wideTraining||room.rulesV2?null:offeredSnapshotWire(req,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req));
         if(wire)compactStreams.set(res,wire);
         res.on('close',()=>{
           p.streams.delete(res);resStreams.delete(res);
@@ -577,6 +584,23 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
       const before=room.round?.phase;
       // A response may already be destroyed or stale when its close event
       // has not yet removed it from the seat's stream set.
+      // A replacement stream starts its own uninterrupted, monotonic wait.
+      // Quick stays a guest mode: no match id, ledger or account history.
+      if(quickBotFillMs>0&&room.quick&&before==='waiting'){
+        const solo=room.players.size===1?room.players.values().next().value:null;
+        if(!draining&&solo&&!room.bots.size&&streamLinkLive(solo,beatAt)){
+          if(room.quickSoloLink!==solo.link){
+            room.quickSoloLink=solo.link;room.quickSoloSince=beatAt;
+          }
+          if(beatAt-room.quickSoloSince>=quickBotFillMs){
+            room.quickSoloSince=null;room.quickSoloLink=null;
+            const bot=addQuickBot(room);
+            if(bot&&startRound(room,solo)!=='ok'){
+              room.bots.delete(bot.id);room.quickBot=false;
+            }
+          }
+        }else{room.quickSoloSince=null;room.quickSoloLink=null;}
+      }
       if(!draining&&room.quick&&before==='waiting'&&room.players.size===2&&
         [...room.players.values()].every(p=>streamLinkLive(p,beatAt))){
         startRound(room,room.players.values().next().value);

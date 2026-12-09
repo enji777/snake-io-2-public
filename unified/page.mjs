@@ -37,11 +37,13 @@ function insertOnce(html,marker,replacement){
   return html.replace(marker,replacement);
 }
 
-export function makeGamePage({temporaryAccounts=false}={}){
+export function makeGamePage({temporaryAccounts=false,leaderboard=!temporaryAccounts,publicBeta=false}={}){
   let html=renderLobbyHelp(readFileSync(new URL('../online/public/index.html',import.meta.url),'utf8'),
-    temporaryAccounts?'test':'unified');
+    temporaryAccounts&&!publicBeta?'test':'unified');
   html=insertOnce(html,'</head>','<link rel="stylesheet" href="/shell.css"><script src="/shell.js" type="module"></script></head>');
-  const warning=temporaryAccounts?'<p class="shell-reward-note" id="temporary-accounts">Закрытый тест. Аккаунты, монеты и облики временные и сбрасываются при перезапуске. Не используй свой обычный пароль.</p>':'';
+  if(leaderboard)html=insertOnce(html,'<html lang="ru">','<html lang="ru" data-public-display-names>');
+  html=insertOnce(html,'<!-- shell-leaderboard-entry -->',leaderboard?'<a href="/leaderboard">Таблица лидеров</a><a href="/progress">Прогресс и задания</a>':'');
+  const warning=temporaryAccounts?'<p class="shell-reward-note" id="temporary-accounts">'+(publicBeta?'Открытая бета.':'Закрытый тест.')+' Аккаунты, монеты и облики временные и сбрасываются при перезапуске. Не используй свой обычный пароль.</p>':'';
   const placement=accountBar.indexOf('</section>')+'</section>'.length;
   html=insertOnce(html,'</header>',accountBar.slice(0,placement)+'</header>'+warning+accountBar.slice(placement));
   html=insertOnce(html,'<!-- shell-classic-entry -->',classicEntry);

@@ -1,12 +1,13 @@
 import {skinFor} from './skins.js';
 
 // Request versions prevent an old guest/profile read from undoing a later login/logout.
-export function makeProfileReader({fetch,paint,failed}){
+export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
   let version=0;
   return async function refresh(){
     const request=++version;
     try{
-      const response=await fetch('/api/account/me',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      const response=await fetch('/api/account/me',{cache:'no-store',signal:AbortSignal.timeout(6000),
+        ...(usePublicNames?{headers:{'X-Snake-Profile-Display-Name':'1'}}:{})});
       if(response.status===401){
         if(request!==version)return;
         const body=await response.json().catch(()=>null);
@@ -75,7 +76,8 @@ export function mountShell({document,window,fetch}){
       if(!available&&hadFocus&&!profile.open&&!accountButton.disabled)accountButton.focus({preventScroll:true});
     }
   };
-  const readProfile=makeProfileReader({fetch,paint(user){
+  const usePublicNames=document.documentElement?.hasAttribute?.('data-public-display-names')===true;
+  const readProfile=makeProfileReader({fetch,usePublicNames,paint(user){
     profileRetryPending=false;profileRetryUsed=false;
     profileGateExpired=false;syncProfileAccess();
     signedIn=Boolean(user);identityKnown=true;syncResultActions();
@@ -90,11 +92,13 @@ export function mountShell({document,window,fetch}){
       'До 10 монет за обычный матч на время. Войди в аккаунт до входа в комнату.':
       'Без аккаунта тоже можно играть. Гостевые матчи — без наград.';
     $('shell-account-status').textContent='';
-    if(suggestedNick!==null&&nick.value===suggestedNick&&suggestedNick!==user?.name){
+    // Never prefill a private login as the public match nickname in this build.
+    const roomName=usePublicNames?(typeof user?.displayName==='string'?user.displayName:null):user?.name;
+    if(suggestedNick!==null&&nick.value===suggestedNick&&suggestedNick!==roomName){
       nick.value='';suggestedNick=null;
     }
-    if(user&&!nick.value.trim()&&!lobby.hidden){
-      nick.value=user.name;suggestedNick=user.name;
+    if(roomName&&!nick.value.trim()&&!lobby.hidden){
+      nick.value=roomName;suggestedNick=roomName;
     }
   },failed(error){
     if(error.message==='staging_access_required'){

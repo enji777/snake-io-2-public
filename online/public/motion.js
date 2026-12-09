@@ -1,4 +1,4 @@
-export const TRAINING_REPORT_MOTION_BUILD='18a37d0a397cabf3';
+export const TRAINING_REPORT_MOTION_BUILD='ac0df24fc7686f53';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
 export const TURN_SPEED=9.6;
 export const BASE_SPEED=132, BOOST_MULTIPLIER=1.55;
@@ -167,7 +167,21 @@ export function trailOrigin(before,after,index){
   return before.body[index-shift]||[before.x,before.y];
 }
 
-export function cameraView(world,viewport,target,previous=null,dt=0){
+export function cameraView(world,viewport,target,previous=null,dt=0,zoom=null){
+  if(Number.isFinite(zoom)&&viewport?.width>0&&viewport.height>0){
+    const aspect=viewport.width/viewport.height,portrait=Boolean(viewport.portrait);
+    const fit=Math.min(world.width,world.height*aspect);
+    const widthAtOne=portrait?Math.min(465,fit*.8):fit*.8;
+    const targetWidth=Math.min(fit,widthAtOne/clamp(zoom,.8,1));
+    const k=1-Math.exp(-clamp(dt,0,60)/110);
+    const stable=previous?.adaptive===true&&previous.portrait===portrait&&Math.abs(previous.width/previous.height-aspect)<.01;
+    const width=stable?Math.min(fit,previous.width+(targetWidth-previous.width)*k):targetWidth;
+    const height=width/aspect,maxX=Math.max(0,world.width-width),maxY=Math.max(0,world.height-height);
+    const x=clamp((target?.x??world.width/2)-width/2,0,maxX),y=clamp((target?.y??world.height/2)-height/2,0,maxY);
+    const follow=stable&&Math.hypot(previous.x-x,previous.y-y)<100;
+    return {x:follow?clamp(previous.x+(x-previous.x)*k,0,maxX):x,
+      y:follow?clamp(previous.y+(y-previous.y)*k,0,maxY):y,width,height,portrait,adaptive:true};
+  }
   if((!viewport?.portrait&&!viewport?.wide)||viewport.width<=0||viewport.height<=0)
     return {x:0,y:0,width:world.width,height:world.height,portrait:false};
   const aspect=viewport.width/viewport.height;
@@ -250,3 +264,30 @@ export function nearestTrainingTarget(player,world,mask,bonuses,portals){
  }
  return best;
 }
+
+// These are presentation helpers; the server remains the source of mass,
+// collisions and elapsed bonus time. Stock packets keep the old behavior.
+export function gameplayBoost(frame,player,pressed){
+  return frame?.rules==='v2' ? Number(player?.speedMs)>0||(pressed&&Number(player?.score)>=1) : Boolean(pressed);
+}
+export function gameplayPowers(frame,player){
+  if(frame?.rules!=='v2'||!player?.alive)return [];
+  return [['magnetMs','Магнит'],['speedMs','Скорость'],['doubleMs','Еда ×2']]
+    .filter(([key])=>Number.isSafeInteger(player[key])&&player[key]>0)
+    .map(([key,label])=>label+' '+Math.ceil(player[key]/1000)+' с');
+}
+export function gameplayFeed(frame){
+  if(frame?.rules!=='v2'||!Array.isArray(frame.feed)||!Number.isSafeInteger(frame.tick)||
+     frame.round&&frame.round.phase!=='active')return [];
+  const items=new Map();
+  for(const entry of frame.feed){
+    if(!entry||!Number.isSafeInteger(entry.tick)||entry.tick>frame.tick||frame.tick-entry.tick>=100||
+       typeof entry.victim!=='string')continue;
+    const {victim,killer,cause}=entry;
+    const text=cause==='snake'&&typeof killer==='string'?killer+' → '+victim:
+      cause==='wall'?victim+' · удар о стену':cause==='head'?'Лоб в лоб: '+victim:'';
+    if(text)items.set(entry.tick+':'+(entry.victimId??victim),{text,key:entry.tick+':'+(entry.victimId??victim)});
+  }
+  return [...items.values()].slice(-4);
+}
+export function gameplayZoom(bodyLength){return 1-.2*clamp((bodyLength-12)/144,0,1);}

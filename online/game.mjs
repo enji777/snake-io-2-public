@@ -46,6 +46,18 @@ export function setClanTeamCollisionExemptions(room,groups){
   alliedCollisionRooms.set(room,sides);
 }
 
+// snake-upgrade-2026-12: a single labelled bot for a lone quick-match seeker.
+// Bots never hold an account seat, so they cannot receive coins or history.
+const quickBotNames=['Иней','Вихрь','Искра','Комета','Тень'];
+export function addQuickBot(room){
+if(!room?.quick||!(room.bots instanceof Map)||room.bots.size)return null;
+const bounds=worldFor(room);
+const id='bot-1';
+const nick=quickBotNames[Math.floor(Math.random()*quickBotNames.length)];
+const bot={id,nick,bot:true,alive:false,color:'#deaaff',seq:0,score:0,x:bounds.width/2,y:bounds.height/2,heading:0,turn:0,spin:0,boost:false,shield:0,bodySerial:0,body:[]};
+room.bots.set(id,bot);room.quickBot=true;
+return bot;
+}
 export function resetFood(room){room.food.length=0;room.foodSerial=0;for(let i=0;i<foodTarget(room);i++)addFood(room);}
 export function addPlayer(room,nick,{deferSpawn=false}={}){
   const id=randomBytes(9).toString('base64url');
@@ -66,7 +78,7 @@ export function respawn(room,p){
     if(snakes(room).filter(q=>q!==p&&q.alive).every(q=>q.body.every(b=>d2(b,{x,y})>65**2)))break;
     if(i===31)return false;
   }
-  Object.assign(p,{x,y,heading:0,spin:0,turn:0,boost:false,score:0,alive:true,defeat:null,shield:45,body:Array.from({length:12},(_,i)=>({x:x-i*6,y})),travel:0,bodySerial:0});
+  Object.assign(p,{x,y,heading:0,spin:0,turn:0,boost:false,score:0,alive:true,defeat:null,shield:45,body:Array.from({length:12},(_,i)=>({x:x-i*6,y})),travel:0,bodySerial:0,...(room.rulesV2?{kills:0,killedBy:null,defeatedBy:null,boostTicks:0,boostActive:false,magnetMs:0,speedMs:0,doubleMs:0}:{})});
   return true;
 }
 export function applyInput(p,input,now=Date.now()){
@@ -88,7 +100,8 @@ function kill(room,p,reason=null){
   if(room.portals?.owner===p.id){
     Object.assign(room.portals,{gates:[],serial:0,hop:null,cooldownMs:0,latched:false});
   }
-  for(let i=3;i<p.body.length;i+=7){
+  if(room.rulesV2){v2Death(room,p,reason);return;}
+for(let i=3;i<p.body.length;i+=7){
     const b=p.body[i];
     if(room.food.length<120)addFood(room,bound(b.x,18,world.width-18),bound(b.y,18,world.height-18));
   }
@@ -241,6 +254,104 @@ function stepPortals(room,state,active,dead,world,dt){
     room.bodyShield.graceMs=0;room.bodyShield.protectedBodyId=null;
   }
 }
+// snake-upgrade-4: gameplay v2. Active only when room.rulesV2===true (never on wide training).
+export const V2=Object.freeze({maxGrowth:144,boostCostTicks:5,dropPerScore:1,minDrop:3,foodCap:220,
+feedSize:6,feedTicks:250,botTarget:6,maxBots:5,botRespawnTicks:75,
+pickupEveryTicks:200,maxPickups:2,pickupRadius:20,magnetMs:6000,speedMs:3000,doubleMs:8000,magnetRadius:145,magnetSpeed:260});
+const v2Names=['Иней','Вихрь','Искра','Комета','Тень'];
+const v2Colors=['#f9d883','#deaaff','#ff916a','#58dcff','#c6ff4d'];
+const v2Kinds=['magnet','speed','double'];
+function v2Timers(p){p.magnetMs??=0;p.speedMs??=0;p.doubleMs??=0;p.kills??=0;}
+// Speed multiplier for this tick. Boost spends mass and drops it behind the tail.
+export function v2Speed(room,p,dt){
+v2Timers(p);
+if(p.speedMs>0)return BOOST_MULTIPLIER;
+if(!p.boost||p.score<1){p.boostTicks=0;return 1;}
+p.boostTicks=(p.boostTicks??0)+1;
+if(p.boostTicks%V2.boostCostTicks===0){
+p.score--;
+const tail=p.body[p.body.length-1],w=worldFor(room);
+if(tail&&room.food.length<V2.foodCap)addFood(room,bound(tail.x,18,w.width-18),bound(tail.y,18,w.height-18));
+}
+return BOOST_MULTIPLIER;
+}
+function v2AfterMove(room,p,dt){
+v2Timers(p);
+const ms=dt*1000;
+if(p.magnetMs>0)p.magnetMs=Math.max(0,p.magnetMs-ms);
+if(p.speedMs>0)p.speedMs=Math.max(0,p.speedMs-ms);
+if(p.doubleMs>0)p.doubleMs=Math.max(0,p.doubleMs-ms);
+if(room.pickups?.length){
+const i=room.pickups.findIndex(k=>d2(k,p)<=V2.pickupRadius**2);
+if(i>=0){
+const [k]=room.pickups.splice(i,1);
+if(k.kind==='magnet')p.magnetMs=V2.magnetMs;else if(k.kind==='speed')p.speedMs=V2.speedMs;else p.doubleMs=V2.doubleMs;
+}
+}
+if(p.magnetMs>0)for(const f of room.food){
+const dx=p.x-f.x,dy=p.y-f.y,s=dx*dx+dy*dy;
+if(s===0||s>V2.magnetRadius**2)continue;
+const r=Math.min(1,V2.magnetSpeed*dt/Math.sqrt(s));f.x+=dx*r;f.y+=dy*r;
+}
+}
+// The whole body becomes food (about one pellet per point of mass) and the killer is credited.
+function v2Death(room,p,reason){
+const w=worldFor(room),body=p.body;
+const drops=Math.max(V2.minDrop,Math.round(p.score*V2.dropPerScore));
+for(let k=0;k<drops&&body.length&&room.food.length<V2.foodCap;k++){
+const b=body[Math.min(body.length-1,Math.floor((k+0.5)*body.length/drops))];
+addFood(room,bound(b.x+rand(room,-5,5),18,w.width-18),bound(b.y+rand(room,-5,5),18,w.height-18));
+}
+const killer=p.killedBy?snakes(room).find(q=>q.id===p.killedBy&&q!==p):null;
+if(killer){v2Timers(killer);killer.kills++;}
+if(reason==='wall'||reason==='snake'){
+room.feed??=[];
+room.feed.push({tick:room.tick,victim:p.nick,victimId:p.id,...(killer?{killer:killer.nick,killerId:killer.id}:{}),cause:killer?'snake':reason==='wall'?'wall':'head'});
+if(room.feed.length>V2.feedSize)room.feed.shift();
+}
+p.defeatedBy=killer?.nick??null;p.killedBy=null;p.magnetMs=0;p.speedMs=0;p.doubleMs=0;p.boostTicks=0;
+}
+// Endless arena (no round, not training): bots fill up to 6 snakes, respawn, bonuses spawn.
+function v2Tick(room){
+while(room.feed?.length&&room.tick-room.feed[0].tick>V2.feedTicks)room.feed.shift();
+if(room.round||room.training)return;
+const humans=room.players.size;
+const want=humans?Math.max(0,Math.min(V2.maxBots,V2.botTarget-humans)):0;
+for(let i=1;room.bots.size<want&&i<=V2.maxBots;i++){
+const id='bot-'+i;
+if(room.bots.has(id))continue;
+room.bots.set(id,{id,nick:v2Names[i-1],bot:true,alive:false,color:v2Colors[i-1],seq:0,score:0,x:0,y:0,heading:0,turn:0,
+spin:0,boost:false,shield:0,bodySerial:0,body:[],deadAt:room.tick-V2.botRespawnTicks});
+}
+for(const bot of [...room.bots.values()].reverse()){
+if(room.bots.size<=want)break;
+room.bots.delete(bot.id);
+}
+for(const bot of room.bots.values()){
+if(bot.alive){bot.deadAt=null;continue;}
+bot.deadAt??=room.tick;
+if(room.tick-bot.deadAt>=V2.botRespawnTicks&&respawn(room,bot))bot.deadAt=null;
+}
+room.pickups??=[];
+if(humans&&room.pickups.length<V2.maxPickups&&room.tick%V2.pickupEveryTicks===0){
+const w=worldFor(room);
+room.pickups.push({kind:v2Kinds[Math.floor(room.random()*v2Kinds.length)],x:rand(room,60,w.width-60),y:rand(room,60,w.height-60)});
+}
+}
+function v2Snapshot(room,base){
+const byId=new Map(snakes(room).map(p=>[p.id,p]));
+return {...base,rules:'v2',
+players:base.players.map(row=>{
+const p=byId.get(row.id);v2Timers(p);
+return {...row,kills:p.kills,boost:p.alive&&p.boostActive===true,
+...(!p.alive&&p.defeatedBy?{defeatedBy:p.defeatedBy}:{}),
+...(p.alive&&p.magnetMs>0?{magnetMs:Math.ceil(p.magnetMs)}:{}),
+...(p.alive&&p.speedMs>0?{speedMs:Math.ceil(p.speedMs)}:{}),
+...(p.alive&&p.doubleMs>0?{doubleMs:Math.ceil(p.doubleMs)}:{})};
+}),
+...(room.feed?.length?{feed:room.feed.map(e=>({...e}))}:{}),
+...(room.pickups?.length?{bonuses:room.pickups.map(k=>({kind:k.kind,x:rounded(k.x),y:rounded(k.y)}))}:{})};
+}
 export function step(room,dt=1/25,now=Date.now()){
   room.tick++;
   // Socket state is not a physics condition: a living seat remains collidable.
@@ -254,7 +365,9 @@ export function step(room,dt=1/25,now=Date.now()){
   for(const p of active){
     const turning=steer(p.heading,p.spin,p.turn,dt,room.arena);
     p.heading=turning.heading;p.spin=turning.spin;
-    const move=BASE_SPEED*(p.boost?BOOST_MULTIPLIER:1)*dt;
+    const multiplier=room.rulesV2?v2Speed(room,p,dt):(p.boost?BOOST_MULTIPLIER:1);
+    if(room.rulesV2)p.boostActive=multiplier>1;
+    const move=BASE_SPEED*multiplier*dt;
     p.x+=Math.cos(p.heading)*move;p.y+=Math.sin(p.heading)*move;
     if(p.x<radius||p.y<radius||p.x>world.width-radius||p.y>world.height-radius){dead.add(p);continue}
     p.travel+=move;
@@ -262,31 +375,46 @@ export function step(room,dt=1/25,now=Date.now()){
       const samples=Math.floor(p.travel/6);p.travel%=6;p.bodySerial+=samples;
       for(let j=samples-1;j>=0;j--){const back=j*6+p.travel;p.body.unshift({x:p.x-Math.cos(p.heading)*back,y:p.y-Math.sin(p.heading)*back});}
     }
-    if(trainingMagnet)applyMagnet(room,trainingMagnet,p,dt);
+    if(room.rulesV2)v2AfterMove(room,p,dt);
+if(trainingMagnet)applyMagnet(room,trainingMagnet,p,dt);
     if(trainingBodyShield)stepBodyShield(trainingBodyShield,p,dt);
     const idx=room.food.findIndex(f=>d2(f,p)<13**2);
-    if(idx>=0){room.food.splice(idx,1);p.score++;}
-    p.body.length=Math.min(p.body.length,12+Math.min(96,p.score*3));
+    if(idx>=0){room.food.splice(idx,1);p.score+=room.rulesV2&&p.doubleMs>0?2:1;}
+    p.body.length=Math.min(p.body.length,12+Math.min(room.rulesV2?V2.maxGrowth:96,p.score*3));
     if(p.shield>0)p.shield--;
   }
   const wallDead=new Set(dead);
   const allied=alliedCollisionRooms.get(room);
+  const headDead=new Set();
+  if(room.rulesV2){
+    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
+      const p=active[i],q=active[j];
+      if(p.shield>0||q.shield>0||wallDead.has(p)||wallDead.has(q)||
+        (allied?.has(p)&&allied.get(p)===allied.get(q)))continue;
+      if(d2(p,q)<(radius*1.6)**2){headDead.add(p);headDead.add(q);}
+    }
+    for(const p of headDead)dead.add(p);
+  }
   for(const p of active){
-    if(wallDead.has(p)||p.shield>0)continue;
+    if(headDead.has(p)||wallDead.has(p)||p.shield>0)continue;
     if(resolveShieldCollision(trainingBodyShield,p,active,wallDead,dead))continue;
     for(const q of active){
       if(p===q||q.shield>0||wallDead.has(q))continue;
       if(allied?.has(p)&&allied.get(p)===allied.get(q))continue;
-      if(d2(p,q)<(radius*1.6)**2){dead.add(p);dead.add(q);break;}
-      if(q.body.slice(3).some(b=>d2(p,b)<(radius*1.38)**2)){dead.add(p);break;}
+      if(!room.rulesV2&&d2(p,q)<(radius*1.6)**2){dead.add(p);dead.add(q);break;}
+      if(q.body.slice(3).some(b=>d2(p,b)<(radius*1.38)**2)){dead.add(p);if(room.rulesV2)p.killedBy=q.id;break;}
     }
   }
   if(trainingPortals)stepPortals(room,trainingPortals,active,dead,world,dt);
   for(const p of dead)kill(room,p,wallDead.has(p)?'wall':'snake');
   while(room.food.length<foodTarget(room))addFood(room);
+if(room.rulesV2)v2Tick(room);
 }
 const rounded=n=>Math.round(n*10)/10;
 export function snapshot(room){
+return room.rulesV2?v2Snapshot(room,baseSnapshot(room)):baseSnapshot(room);
+}
+function baseSnapshot(room){
   const effect=activeMagnet(room);
   const shield=activeBodyShield(room);
   const gates=activePortals(room);

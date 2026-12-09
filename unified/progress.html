@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Змейка.io — прогресс и задания</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--card:#141b33;--line:#26305a;--text:#e8ecff;--muted:#9aa6d6;--accent:#7df0b6;--gold:#f9d883;--bad:#ff8a8a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0%,#1b2550 0,var(--bg) 60%);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:1.6rem}
+h2{margin:0 0 10px;font-size:1.05rem}
+nav{display:flex;gap:14px}
+nav a{color:var(--accent);text-decoration:none;font-weight:600}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.level{display:flex;align-items:baseline;gap:10px}
+.level b{font-size:2rem;color:var(--gold)}
+.bar{height:10px;background:#0e1430;border-radius:99px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#58dcff);transition:width .4s}
+.muted{color:var(--muted);font-size:.9rem}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{display:grid;gap:6px;padding:10px 0;border-top:1px solid #1d2546}
+li:first-child{border-top:0;padding-top:0}
+button{font:inherit;font-weight:600;color:#08131f;background:var(--accent);border:0;border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+button:disabled{background:var(--line);color:var(--muted);cursor:default}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 200px;font:inherit;color:var(--text);background:#0e1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px}
+.msg{min-height:1.2em;font-size:.9rem;color:var(--muted)}
+.msg.bad{color:var(--bad)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Прогресс</h1>
+<nav><a href="/leaderboard">Лидеры</a><a href="/">В игру</a></nav>
+</header>
+
+<section class="card" id="login" hidden>
+<h2>Нужен аккаунт</h2>
+<p class="muted">Уровни, задания и ежедневная награда доступны после входа. Зарегистрироваться или войти можно в <a href="/profile" style="color:var(--accent)">профиле</a>.</p>
+</section>
+
+<div id="content" hidden>
+<section class="card">
+<div class="row"><div class="level">Уровень <b id="level">1</b></div><div class="muted"><span id="balance">0</span> монет</div></div>
+<div class="bar" aria-hidden="true"><i id="bar"></i></div>
+<div class="muted" id="xp"></div>
+</section>
+
+<section class="card" style="margin-top:14px">
+<div class="row">
+<div><h2>Награда дня</h2><div class="muted" id="daily-note"></div></div>
+<button type="button" id="daily">Забрать</button>
+</div>
+</section>
+
+<section class="card" style="margin-top:14px">
+<h2>Задания на сегодня</h2>
+<ul id="quests"></ul>
+<p class="muted" style="margin:12px 0 0">Считаются обычные матчи на время с аккаунтом. Обновление в 00:00 UTC.</p>
+</section>
+
+<section class="card" style="margin-top:14px">
+<h2>Имя в таблице лидеров</h2>
+<p class="muted" style="margin:0 0 10px">Логин никто не увидит. От 3 до 16 символов, без мата.</p>
+<form id="name-form">
+<input id="name" maxlength="16" autocomplete="nickname" aria-label="Игровое имя" placeholder="Например, Неоновый змей">
+<button type="submit">Сохранить</button>
+</form>
+<div class="msg" id="name-msg" role="status"></div>
+</section>
+</div>
+<div class="msg" id="msg" role="status"></div>
+</main>
+<script type="module" src="/progress.js"></script>
+</body>
+</html>

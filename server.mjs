@@ -19,7 +19,9 @@ import {makePinnedStockUi,ownsLocalUiRequest} from "./online/stock-ui-bundle.mjs
 import {makeStaticEncoder} from "./online/static-encoding.mjs";
 import {ownedPersistentWideRequest,ownedPersistentAccountRequest,ownedPersistentCompactRequest} from "./staging/persistent-lab.mjs";
 const html='text/html; charset=utf-8',js='text/javascript; charset=utf-8';
-const game=makeGamePage();
+const game=makeGamePage({leaderboard:false});
+const leaderboardGame=makeGamePage();
+const publicBetaGame=makeGamePage({leaderboard:true,temporaryAccounts:true,publicBeta:true});
 const testGame=makeGamePage({temporaryAccounts:true});
 const assets=new Map([
  ["/",[game,html]],["/online",[game,html]],["/online/",[game,html]],
@@ -27,7 +29,13 @@ const assets=new Map([
  ["/profile",[readFileSync(new URL("./accounts/panel.html",import.meta.url)),html]],
  ["/panel.js",[readFileSync(new URL("./accounts/panel.js",import.meta.url)),js]],
  ["/shell.js",[readFileSync(new URL("./unified/shell.js",import.meta.url)),js]],
- ["/shell.css",[readFileSync(new URL("./unified/shell.css",import.meta.url)),"text/css; charset=utf-8"]]
+ ["/shell.css",[readFileSync(new URL("./unified/shell.css",import.meta.url)),"text/css; charset=utf-8"]],
+["/leaderboard",[readFileSync(new URL("./unified/leaderboard.html",import.meta.url)),html]],
+["/leaderboard.js",[readFileSync(new URL("./unified/leaderboard.js",import.meta.url)),js]],
+["/progress",[readFileSync(new URL("./unified/progress.html",import.meta.url)),html]],
+["/progress.js",[readFileSync(new URL("./unified/progress.js",import.meta.url)),js]],
+ ["/admin",[readFileSync(new URL("./unified/admin.html",import.meta.url)),html]],
+ ["/admin.js",[readFileSync(new URL("./unified/admin.js",import.meta.url)),js]]
 ]);
 const ownedNativeRecoveryBindings=new WeakMap();
 const ownedNativeOrigin=origin=>{
@@ -56,6 +64,8 @@ function allowsLocalClanRequest(req){
 }
 
 export function makeUnifiedServer(config={}){
+ const leaderboardEnabled=!config.requestGate&&config.accounts==null&&(!config.temporaryAccounts||config.publicBeta===true);
+ const adminPageEnabled=leaderboardEnabled&&Boolean(config.adminTokenHash);
  const localStaticGzip=config.localStaticGzip===true&&!config.localPinnedUi;
  const shellEncoder=localStaticGzip?makeStaticEncoder(['/shell.js','/shell.css'].map(path=>[path,...assets.get(path)])):null;
  const localClans=config.localClans===true;
@@ -146,7 +156,7 @@ export function makeUnifiedServer(config={}){
    config.secureCookies||config.temporaryAccounts||privateSnapshotWireV2||privateSnapshotWireV3||
    privateWideTraining||stagedWideTrainingRequest||ownedCompact))
   throw Error('pinned_ui_requires_owned_stock_server');
- const pinned=config.localPinnedUi?makePinnedStockUi(game,{shell:true}):null;
+ const pinned=config.localPinnedUi?makePinnedStockUi(leaderboardEnabled?leaderboardGame:game,{shell:true}):null;
  const recoveryEnabled=config.recoveryEnabled===true&&config.accounts==null;
  const recoveryOrigin=localRecoveryOrigin(recoveryEnabled,config.publicOrigin,config.secureCookies===true);
  const nativeOrigin=config.accounts!=null&&typeof config.accounts.ownedLocalRecoveryAvailable==='function'&&
@@ -162,7 +172,7 @@ export function makeUnifiedServer(config={}){
  const accountExportOrigin=accountExportLocalOrigin(accountExportEnabled,config.publicOrigin,false);
  const exportUi=(accountExportOrigin||ownedAccount?.accountExport)?readFileSync(new URL('./accounts/account-export-ui.mjs',import.meta.url)):null;
  const exportPanel=(accountExportOrigin||ownedAccount?.accountExport)?readFileSync(new URL('./accounts/account-export-panel.html',import.meta.url),'utf8'):null;
- const accounts=config.accounts??createAccounts({...config,sessionRevocationEnabled,recoveryEnabled,accountExportEnabled,clansEnabled:localClans,clanScrimmageEnabled:localClanScrimmage,clanTeamPlayEnabled:localClanTeamPlay,clanTeamHistoryEnabled:localClanTeamHistory,clanCupEnabled:localClanCup,clanCupConsentEnabled:localClanCupConsent,clanCupPlayEnabled:localClanCupPlay,clanCupReplayEnabled:localClanCupReplay,clanCupDeadlineEnabled:localClanCupDeadline,clanCupWithdrawEnabled:localClanCupWithdraw,clanCupDraftEnabled:localClanCupDraft,tournamentSessionCookie,durableSimulation:true,onError});
+ const accounts=config.accounts??createAccounts({...config,progressEnabled:leaderboardEnabled,sessionRevocationEnabled,recoveryEnabled,accountExportEnabled,clansEnabled:localClans,clanScrimmageEnabled:localClanScrimmage,clanTeamPlayEnabled:localClanTeamPlay,clanTeamHistoryEnabled:localClanTeamHistory,clanCupEnabled:localClanCup,clanCupConsentEnabled:localClanCupConsent,clanCupPlayEnabled:localClanCupPlay,clanCupReplayEnabled:localClanCupReplay,clanCupDeadlineEnabled:localClanCupDeadline,clanCupWithdrawEnabled:localClanCupWithdraw,clanCupDraftEnabled:localClanCupDraft,tournamentSessionCookie,durableSimulation:true,onError});
  const rankedHttp=localRanked?createRankedLobbyHttp({
   sessionUser:accounts.sessionUser,readProfile:config.rankedReadProfile,start:rankedStart,now:config.rankedNow,readPlay:rankedPlay?.view.bind(rankedPlay)??null
  }):null;
@@ -183,10 +193,11 @@ export function makeUnifiedServer(config={}){
    if(result&&typeof result.then==='function')Promise.resolve(result).catch(onError);
   }catch(error){onError(error);}
  };
+ const gameplayV2=config.gameplayV2??(process.env.SNAKE_GAMEPLAY_V2==='1');
  const server=makeServer({
   localStaticGzip,
   maxRooms:config.maxRooms,maxPlayers:config.maxPlayers,sessionMs:config.sessionMs,secureResumeCookies:config.secureCookies===true,resumeOrigin:config.publicOrigin,
-  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
+  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,quickBotFillMs:config.quickBotFillMs??(leaderboardEnabled?15000:0),gameplayV2,roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
   readinessAuthorityAvailable:config.readinessAuthorityAvailable,privateRoundDiagnostics,privateWideTraining,
   stagedWideTrainingRequest,matchAccounts:{
   identity:accounts.roomIdentity,
@@ -200,6 +211,8 @@ export function makeUnifiedServer(config={}){
   }
  },handleExtra:async(req,res,url)=>{
   if(config.requestGate&&await config.requestGate(req,res,url))return true;
+  if(!adminPageEnabled&&['/admin','/admin.js'].includes(url.pathname))return false;
+  if(!leaderboardEnabled&&['/leaderboard','/leaderboard.js','/api/account/leaderboard','/progress','/progress.js','/api/account/progress','/api/account/daily','/api/account/quests/claim','/api/account/display-name'].includes(url.pathname))return false;
   if(tournamentSessionCookie&&!allowsLocalClanRequest(req))return false;
   const clansAllowed=localClans&&allowsLocalClanRequest(req);
   const teamAllowed=localClanTeamPlay&&clansAllowed&&allowRankedLobbyPresentation(req);
@@ -262,8 +275,10 @@ export function makeUnifiedServer(config={}){
   const isOffline=url.pathname==="/offline";
   const isGame=url.pathname==="/"||url.pathname==="/online"||url.pathname==="/online/";
   let body=original;
-  if(config.temporaryAccounts&&isGame)body=testGame;
+  if(isGame)body=config.temporaryAccounts?(leaderboardEnabled?publicBetaGame:testGame):
+   (leaderboardEnabled?leaderboardGame:game);
   if(isGame)body=pinnedForRequest?pinned.html:compactLabPage(body,req,url,privateSnapshotWireV2,privateSnapshotWireV3,ownedCompact?.(req));
+  if(isGame&&gameplayV2)body=String(body).replace('name="mode" aria-describedby="room-mode-details"','name="mode" data-gameplay-v2="1" aria-describedby="room-mode-details"');
   if(isGame&&rankedAllowed)body=String(body).replace('<!-- local-ranked-lobby -->',rankedPanel+(rankedArena??'')+(rankedReviewPanel??'')+(rankedBoardPanel??''));
   if(isGame&&teamAllowed)body=String(body).replace('<!-- local-clan-team-lobby -->',
    (localClanTeamHistory?String(teamPanel).replace('id="clan-team-play"',
