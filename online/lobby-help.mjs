@@ -48,13 +48,24 @@ const patch=(html,marker,replacement)=>{
  if(!html.includes(marker)||html.indexOf(marker)!==html.lastIndexOf(marker))throw new Error('Invalid lobby help marker');
  return html.replace(marker,()=>replacement);
 };
-export function renderLobbyHelp(html,flavor='guest'){
+export function renderLobbyHelp(html,flavor='guest',{gameplayV2=false,quickBotFillMs=0}={}){
  if(!Object.hasOwn(ru.app,flavor))throw new Error('Invalid lobby help flavor');
  const isGuest=flavor==='guest',hasClassic=!isGuest;
  const rewards=isGuest?ru.guestOnly:ru.accountReward;
  const modes=['timed','quick','training','sandbox',...(hasClassic?['classic']:[])];
  const rows=modes.map(key=>{
-  const {name,rule}=ru[key];
+  let {name,rule}=ru[key];
+  if(key==='sandbox'&&gameplayV2===true){
+   name='Бесконечная арена';
+   rule='Играй без таймера с ботами и возвращайся после столкновения. На мини-карте: магнит, ⚡ ускорение и ×2 двойная еда. Без монет и итогового места.';
+  }
+  if(key==='quick'){
+   const seconds=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3,useGrouping:false});
+   const bot=Number.isFinite(quickBotFillMs)&&quickBotFillMs>0?
+    ' Если соперника нет '+seconds.format(quickBotFillMs/1000)+' с, может добавиться бот с пометкой.':'';
+   rule='Раунд запустится, когда найдётся второй игрок.'+bot+
+    ' Побеждает тот, у кого выше итоговый счёт. Без рейтинга и монет.';
+  }
   return '<div><dt>'+escapeText(name)+'</dt><dd>'+escapeText(rule+(key==='timed'?' '+rewards:''))+'</dd></div>';
  }).join('');
  const version=escapeText(isGuest?guestVersion:

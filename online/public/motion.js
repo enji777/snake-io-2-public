@@ -1,4 +1,4 @@
-export const TRAINING_REPORT_MOTION_BUILD='ac0df24fc7686f53';
+export const TRAINING_REPORT_MOTION_BUILD='c4948cec2ef860b3';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
 export const TURN_SPEED=9.6;
 export const BASE_SPEED=132, BOOST_MULTIPLIER=1.55;
@@ -270,11 +270,18 @@ export function nearestTrainingTarget(player,world,mask,bonuses,portals){
 export function gameplayBoost(frame,player,pressed){
   return frame?.rules==='v2' ? Number(player?.speedMs)>0||(pressed&&Number(player?.score)>=1) : Boolean(pressed);
 }
+const v2Powers=[['magnet','magnetMs','Магнит','∪'],['speed','speedMs','Скорость','⚡'],['double','doubleMs','Еда ×2','×2']];
+export function gameplayPowerStates(frame,player){
+  if(frame?.rules!=='v2'||player?.alive!==true||frame.round&&frame.round.phase!=='active')return [];
+  const active=[];
+  for(const [kind,key,label,icon] of v2Powers){
+    const ms=player[key];
+    if(Number.isSafeInteger(ms)&&ms>0)active.push({kind,label,icon,seconds:Math.ceil(ms/1000)});
+  }
+  return active;
+}
 export function gameplayPowers(frame,player){
-  if(frame?.rules!=='v2'||!player?.alive)return [];
-  return [['magnetMs','Магнит'],['speedMs','Скорость'],['doubleMs','Еда ×2']]
-    .filter(([key])=>Number.isSafeInteger(player[key])&&player[key]>0)
-    .map(([key,label])=>label+' '+Math.ceil(player[key]/1000)+' с');
+  return gameplayPowerStates(frame,player).map(({label,seconds})=>label+' '+seconds+' с');
 }
 export function gameplayFeed(frame){
   if(frame?.rules!=='v2'||!Array.isArray(frame.feed)||!Number.isSafeInteger(frame.tick)||

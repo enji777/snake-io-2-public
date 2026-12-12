@@ -21,7 +21,7 @@ with subprocess.Popen(["node","--input-type=module","-e","""
   origin="http://127.0.0.1:"+str(int(server.stdout.readline().strip()))
   with sync_playwright() as pw:
    browser=getattr(pw,MODE).launch(executable_path=BIN,**({"args":["--no-sandbox","--no-proxy-server","--disable-dev-shm-usage"]} if MODE=="chromium" else {}))
-   for w,h in [(390,844),(1280,800)]:
+   for w,h in [(320,568),(390,844),(1280,800)]:
     context=browser.new_context(viewport=dict(width=w,height=h),has_touch=w<500,service_workers="block")
     page=context.new_page()
     seen=[]; mutations=[];errors=[]
@@ -30,8 +30,13 @@ with subprocess.Popen(["node","--input-type=module","-e","""
        u=urlparse(route.request.url)
        if f'{u.scheme}://{u.netloc}'!=origin: return route.abort()
        if route.request.method!="GET": mutations.append(u.path)
+       if u.path=="/room" and route.request.method=="POST" and "refusal" in state:
+           return route.fulfill(status=409,content_type="application/json",body=json.dumps({"error":state["refusal"]}))
        if u.path=="/rooms":
            seen.append(state["rooms"])
+           if "failure" in state:
+               code=state["failure"]
+               return route.fulfill(status=code,content_type="application/json",body=json.dumps({"error":"server_draining" if code==503 else "fixture_unavailable"}))
            return route.fulfill(status=200,content_type="application/json",body=json.dumps(state))
        return route.continue_()
     context.route("**/*",route_local)
@@ -80,6 +85,44 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     password=page.locator('input[name="roomPassword"]')
     expect(password).to_be_focused()
     password.fill('local-synthetic')
+    # A bad unrelated row must not hide a valid update for this selection.
+    state["rooms"]=[dict(a,phase="full",players=a["capacity"]),b,{"unreadable":True}]
+    page.locator("#refresh-room-directory").evaluate("el=>el.click()")
+    expect(status).to_contain_text("Часть комнат")
+    expect(row).to_contain_text("Мест нет")
+    expect(page.locator("#submit")).to_be_disabled(timeout=1800)
+    expect(password).to_have_value('local-synthetic')
+    password.press("Enter")
+    assert not mutations,mutations
+    state["rooms"]=[a,b]
+    page.locator("#refresh-room-directory").evaluate("el=>el.click()")
+    expect(page.locator("#submit")).to_be_enabled()
+    assert not mutations,mutations
+    for failure,label in [(500,"Не удалось загрузить"),(503,"Сервер завершает")]:
+     password.focus()
+     state["failure"]=failure
+     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
+     expect(status).to_contain_text(label)
+     expect(row).to_have_attribute("aria-disabled","true")
+     expect(page.locator("#submit")).to_be_disabled()
+     expect(password).to_be_focused()
+     expect(password).to_have_value('local-synthetic')
+     password.press("Enter")
+     assert not mutations,mutations
+     # Closing the directory must not make an unconfirmed room joinable.
+     page.locator("#room-directory").evaluate("el=>{el.addEventListener('toggle',()=>{el.dataset.testClosed=String(!el.open)},{once:true});el.open=false}")
+     expect(page.locator("#room-directory")).to_have_attribute("data-test-closed","true")
+     page.locator("#room-directory").evaluate("el=>{delete el.dataset.testClosed}")
+     expect(page.locator("#submit")).to_be_disabled()
+     password.press("Enter")
+     assert not mutations,mutations
+     del state["failure"]
+     retry=page.locator("#recheck-listed-room")
+     retry.click()
+     expect(page.locator("#room-directory summary")).to_be_focused()
+     expect(page.locator("#submit")).to_be_enabled()
+     expect(retry).to_be_hidden()
+     expect(password).to_have_value('local-synthetic')
     state["rooms"]=[b,{"unreadable":True}]
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
     expect(status).to_contain_text("Часть комнат")
@@ -89,9 +132,88 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
     expect(page.locator("#submit")).to_be_enabled()
     expect(password).to_have_value('local-synthetic')
+    directory=page.locator("#room-directory")
+    # Simulate the lifecycle DOM events in a real browser. Test both while
+    # collapsed: opening the directory is an explicit choice, not a side effect.
+    for cause in ("visibility","offline","history"):
+     directory.evaluate("el=>{el.addEventListener('toggle',()=>{el.dataset.testClosed=String(!el.open)},{once:true});el.open=false}")
+     expect(directory).to_have_attribute("data-test-closed","true")
+     directory.evaluate("el=>{delete el.dataset.testClosed}")
+     expect(page.locator("#submit")).to_be_enabled()
+     password.focus()
+     reads=len(seen)
+     page.evaluate("""cause=>{
+       if(cause==='history'){
+         dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+         dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+         return;
+       }
+       const key=cause==='visibility'?'hidden':'onLine';
+       const target=cause==='visibility'?document:navigator;
+       const next=cause==='visibility'?true:false;
+       const event=(type)=>(cause==='visibility'?document:window).dispatchEvent(new Event(type));
+       Object.defineProperty(target,key,{configurable:true,value:next});
+       event(cause==='visibility'?'visibilitychange':'offline');
+       delete target[key];
+       event(cause==='visibility'?'visibilitychange':'online');
+     }""",cause)
+     assert page.locator("#submit").is_disabled(), f'{cause}: stale selected room could submit with the directory closed'
+     expect(retry).to_be_visible()
+     expect(password).to_be_focused()
+     expect(password).to_have_value('local-synthetic')
+     password.press("Enter")
+     assert len(seen)==reads and not mutations,(cause,seen,mutations)
+     retry.click()
+     expect(page.locator("#submit")).to_be_enabled()
+     expect(retry).to_be_hidden()
+     expect(password).to_have_value('local-synthetic')
+     assert len(seen)==reads+1,(cause,seen)
+    # Open-list restore must fetch once, even if the browser reports visibility
+    # alongside persisted pagehide/pageshow. A full room keeps the password.
+    reads=len(seen)
+    state["rooms"]=[dict(a,phase="full",players=a["capacity"]),b]
+    page.evaluate("""()=>{
+       dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+       document.dispatchEvent(new Event('visibilitychange'));
+       dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+       document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(row).to_contain_text("Мест нет")
+    expect(page.locator("#submit")).to_be_disabled()
+    expect(password).to_have_value('local-synthetic')
+    assert len(seen)==reads+1 and not mutations,(seen,mutations)
+    state["rooms"]=[a,b]
+    page.locator("#refresh-room-directory").click()
+    expect(page.locator("#submit")).to_be_enabled()
     assert not errors,errors
     assert not mutations,mutations
-    print(f'{MODE} {w}×{h}: retained focus, excluded stale rooms from joins and filters, no join on conflicting duplicate, recovery preserved draft; {len(seen)} local list reads')
+    # The first explicit admission raced a room becoming full. The
+    # collapsed directory must not leave the stale selection actionable.
+    directory.evaluate("el=>{el.addEventListener('toggle',()=>{el.dataset.testClosed=String(!el.open)},{once:true});el.open=false}")
+    expect(directory).to_have_attribute("data-test-closed","true")
+    state["refusal"]="room_full"
+    with page.expect_response(lambda response: response.url==origin+"/room" and response.status==409):
+     page.locator("#submit").click()
+    expect(page.locator("#lobby-status")).to_contain_text("заполнена")
+    expect(retry).to_be_visible(timeout=2500)
+    expect(page.locator("#submit")).to_be_disabled()
+    expect(password).to_have_value('local-synthetic')
+    password.press("Enter")
+    assert mutations==['/room'],mutations
+    reads=len(seen)
+    state["rooms"]=[dict(a,phase="full",players=a["capacity"]),b]
+    retry.click()
+    expect(retry).to_be_hidden()
+    expect(row).to_contain_text("Мест нет")
+    expect(page.locator("#submit")).to_be_disabled()
+    expect(password).to_have_value('local-synthetic')
+    assert len(seen)==reads+1 and mutations==['/room'],(seen,mutations)
+    state["rooms"]=[a,b]
+    page.locator("#refresh-room-directory").click()
+    expect(page.locator("#submit")).to_be_enabled()
+    expect(password).to_have_value('local-synthetic')
+    assert len(seen)==reads+2 and mutations==['/room'] and not errors,(seen,mutations,errors)
+    print(f'{MODE} {w}×{h}: retained focus, excluded stale rooms from joins and filters, no join on conflicting duplicate, recovery after 500, maintenance, partial replies, closed-list resume, reconnect and refusal preserved draft; {len(seen)} local list reads')
     context.close()
    browser.close()
  finally:

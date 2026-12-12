@@ -481,3 +481,49 @@ export function drawGameplayPickup(g,{kind,x,y},view=null){
   g.fillText(kind==='speed'?'⚡':'×2',x,y+1);
   g.restore();
 }
+
+
+// Own snake only: short colored arcs distinguish a collected power from
+// manual boost, without changing its outline or hiding its shield.
+export function drawGameplayPowerAura(g,head,player,at,quiet=false){
+ const speed=Number.isSafeInteger(player?.speedMs)&&player.speedMs>0;
+ const double=Number.isSafeInteger(player?.doubleMs)&&player.doubleMs>0;
+ if((!speed&&!double)||!Number.isFinite(head?.x)||!Number.isFinite(head?.y))return;
+ const angle=Number.isFinite(head.heading)?head.heading:0;
+ const sway=quiet||!Number.isFinite(at)?0:.17*Math.sin(at/170);
+ g.save();g.globalAlpha=.88;g.lineCap='round';g.lineWidth=2.2;
+ if(speed){
+  g.strokeStyle='#ffde82';g.beginPath();g.arc(head.x,head.y,18,angle-.84+sway,angle+.84+sway);g.stroke();
+ }
+ if(double){
+  g.strokeStyle='#b8f9c5';g.beginPath();g.arc(head.x,head.y,21,angle+Math.PI-.9-sway,angle+Math.PI+.9-sway);g.stroke();
+ }
+ g.restore();
+}
+
+// Read-only markers for the Endless map, using the existing pickup shapes.
+export function drawEndlessMapPickups(g,map,bonuses){
+ const {x,y,w,h,worldW,worldH}=map??{};
+ if(!g||!Array.isArray(bonuses)||!bonuses.length||
+    ![x,y,w,h,worldW,worldH].every(Number.isFinite)||w<24||h<24||worldW<=0||worldH<=0)return;
+ const inset=7;
+ let drawn=0;
+ for(let i=0;i<bonuses.length&&i<8;i++){
+  const bonus=bonuses[i];
+  const {kind,x:px,y:py}=bonus??{};
+  if((kind!=='magnet'&&kind!=='speed'&&kind!=='double')||
+     !Number.isFinite(px)||!Number.isFinite(py)||px<0||py<0||px>worldW||py>worldH)continue;
+  const mx=x+Math.min(w-inset,Math.max(inset,px/worldW*w));
+  const my=y+Math.min(h-inset,Math.max(inset,py/worldH*h));
+  g.save();g.globalAlpha=1;
+  g.fillStyle='#192837';g.strokeStyle=kind==='magnet'?mapMagnet:kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=1;
+  g.beginPath();g.arc(mx,my,5.5,0,TAU);g.fill();g.stroke();
+  if(kind==='magnet')mapPickupIcon(g,mx,my,false);
+  else{
+   g.fillStyle=g.strokeStyle;g.font='bold 8px system-ui';g.textAlign='center';g.textBaseline='middle';
+   g.fillText(kind==='speed'?'⚡':'×2',mx,my+.5,10);
+  }
+  g.restore();
+  if(++drawn===2)break;
+ }
+}

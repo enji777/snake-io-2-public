@@ -43,7 +43,7 @@ const active={round:{phase:'active'}};
 function uiHarness(renderer=trainingEdge){
  const created=[],magnet=[],shield=[];
  const context={trainingEdge:renderer,worldW:1536,worldH:1056,online:true,
-   session:{training:true,wideTraining:true},document:{hidden:false},wideMapHelp:null,
+   session:{training:true,wideTraining:true},document:{hidden:false},wideMapHelp:null,endlessMapHelp:{hidden:true},drawEndlessMapPickups:()=>{},
    wideTraining:s=>s?.training===true&&s?.wideTraining===true,drawTrainingMapPickups:true,
    createPowerHud(id,role){const hud={id,role,dataset:{},hidden:true};created.push(hud);return hud;},
    powersHud:{prepend(hud){hud.preferred=true;}},
@@ -90,4 +90,20 @@ test('death, final, disconnect and hidden tabs reset warning; old renderer remai
  const old=uiHarness(null);
  old.context.paintTrainingPowers(active,own);
  assert.equal(old.created.length,0);assert.equal(old.magnet[0][1],own);
+});
+
+test('the Endless minimap legend needs a supported renderer and a fresh living arena seat',()=>{
+ const {context:c}=uiHarness();
+ const endless={rules:'v2'};
+ const show=()=>c.paintTrainingPowers(endless,own);
+ c.session={mode:'sandbox'};
+ show();assert.equal(c.endlessMapHelp.hidden,false);
+ for(const frame of [{rules:'v1'}, {rules:'v2',round:{phase:'active'}}, null]){
+  c.paintTrainingPowers(frame,own);assert.equal(c.endlessMapHelp.hidden,true);show();
+ }
+ c.paintTrainingPowers(endless,{...own,alive:false});
+ assert.equal(c.endlessMapHelp.hidden,true);show();
+ c.awaiting=true;show();assert.equal(c.endlessMapHelp.hidden,true);
+ c.awaiting=false;show();assert.equal(c.endlessMapHelp.hidden,false);
+ c.drawEndlessMapPickups=null;show();assert.equal(c.endlessMapHelp.hidden,true);
 });

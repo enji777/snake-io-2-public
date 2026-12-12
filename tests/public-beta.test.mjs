@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {makePublicBeta} from '../deploy/public-beta.mjs';
 import {makeStaging,digest} from '../staging/render.mjs';
 
@@ -34,4 +37,26 @@ test('existing closed entrypoint exposes no guest leaderboard before or after ga
  assert.equal((await get('/api/account/leaderboard')).status,404);
  assert.equal((await get('/leaderboard')).status,404);
  assert.doesNotMatch(await (await get('/')).text(),/<a href="\/leaderboard">/);
+});
+
+test('progress and leaderboard explain temporary storage only on the memory-backed public beta',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'snake-public-notice-'));
+ let durable;
+ try{
+  const memory=await boot(t,makePublicBeta({secure:false}));
+  durable=makePublicBeta({secure:false,dbPath:join(root,'local.sqlite')});
+  durable.listen(0,'127.0.0.1');await once(durable,'listening');
+  const persisted='http://127.0.0.1:'+durable.address().port;
+  for(const [path,phrase] of [['/progress','Уровни, задания и заработанные монеты'],['/leaderboard','Таблица лидеров сбрасывается']]){
+   const ephemeral=await fetch(memory+path),persistent=await fetch(persisted+path);
+   assert.equal(ephemeral.status,200);assert.equal(persistent.status,200);
+   const html=await ephemeral.text();
+   assert.match(html,/id="beta-storage-note"/);
+   assert.ok(html.includes(phrase));
+   assert.doesNotMatch(await persistent.text(),/id="beta-storage-note"/);
+  }
+ }finally{
+  await durable?.stop();
+  await rm(root,{force:true,recursive:true});
+ }
 });

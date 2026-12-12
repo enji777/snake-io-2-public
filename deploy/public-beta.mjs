@@ -12,6 +12,22 @@ export function makePublicBeta({publicOrigin,secure=true,dbPath,quickBotFillMs=1
     secureCookies:secure,temporaryAccounts:!persistent,publicBeta:true,publicOrigin,roundOptions,quickBotFillMs,dailyMatchCoinCap,adminTokenHash,backupDir,gameplayV2:gameplayV2===true});
 }
 
+const shutdowns=new WeakMap();
+
+// Let a nearly completed match publish its final on still-connected
+// streams. This never migrates in-memory accounts or seats to a new process.
+export function beginPublicBetaShutdown(server,{timeoutMs=8000}={}){
+  if(shutdowns.has(server))return shutdowns.get(server);
+  const pending=(async()=>{
+    let result;
+    try{result=await server.beginDrain({timeoutMs});}
+    finally{await server.stop({flushFinals:result?.status==='drained'});}
+    return result;
+  })();
+  shutdowns.set(server,pending);
+  return pending;
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   assertTemporaryRenderStorage(process.env);
   process.umask(0o077);
@@ -26,5 +42,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     gameplayV2:process.env.SNAKE_GAMEPLAY_V2!=='0'
   });
   server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Змейка.io beta, порт '+server.address().port));
-  for(const s of ['SIGINT','SIGTERM'])process.once(s,()=>server.stop());
+  const onSignal=()=>{void beginPublicBetaShutdown(server).catch(()=>{
+    console.error('Змейка.io beta: остановка завершилась с ошибкой.');process.exitCode=1;
+  });};
+  for(const s of ['SIGINT','SIGTERM'])process.on(s,onSignal);
 }

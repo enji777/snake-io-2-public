@@ -12,6 +12,8 @@ import {createSnapshotWireSelection} from '../public/snapshot-wire-client-v2.js'
 import {COMPACT_SNAPSHOT_V2,SNAPSHOT_WIRE_HEADER,decodeSnapshot} from '../public/snapshot-wire-v2.js';
 
 const offer={[SNAPSHOT_WIRE_HEADER]:COMPACT_SNAPSHOT_V2};
+// The unmodified unified page now describes its existing 15-second Quick fallback.
+const unifiedDefaultPage=makeGamePage({quickBotFillMs:15000});
 const query='?wire='+COMPACT_SNAPSHOT_V2;
 const oldClient=await readFile(new URL('../public/client.js',import.meta.url));
 const oldPage=Buffer.from(renderLobbyHelp(await readFile(new URL('../public/index.html',import.meta.url),'utf8')));
@@ -97,8 +99,8 @@ test('enabled HTML is separately derived only on unforwarded private loopback an
  const app=await serve(t,{privateSnapshotWireV2:true},makeUnifiedServer);
  const normal=await app.call('/online');
  const csp=normal.headers.get('content-security-policy');
- assert.deepEqual(Buffer.from(await normal.arrayBuffer()),makeGamePage());
- const expected=makeGamePage().toString().replace('src="/client.js"','src="/client-compact-v2.js"');
+ assert.deepEqual(Buffer.from(await normal.arrayBuffer()),unifiedDefaultPage);
+ const expected=unifiedDefaultPage.toString().replace('src="/client.js"','src="/client-compact-v2.js"');
  const lab=await app.call('/online'+query);
  assert.equal(await lab.text(),expected);
  assert.equal(lab.headers.get('content-security-policy'),csp);
@@ -119,12 +121,12 @@ test('enabled HTML is separately derived only on unforwarded private loopback an
   {'x-real-ip':'192.0.2.7'},{'sec-fetch-site':'cross-site'},{'sec-fetch-site':'same-site'},
   {Origin:'http://outside.invalid'}
  ]){
-  assert.deepEqual(Buffer.from(await (await app.call('/online'+query,{headers})).arrayBuffer()),makeGamePage());
+  assert.deepEqual(Buffer.from(await (await app.call('/online'+query,{headers})).arrayBuffer()),unifiedDefaultPage);
   assert.equal((await app.call('/client-compact-v2.js',{headers})).status,404);
  }
  assert.equal((await app.call('/snapshot-wire-v2.js')).status,200);
  assert.equal((await app.call('/snapshot-wire-client-v2.js')).status,200);
- assert.deepEqual(Buffer.from(await (await app.call('/online'+query+'&wire='+COMPACT_SNAPSHOT_V2)).arrayBuffer()),makeGamePage());
+ assert.deepEqual(Buffer.from(await (await app.call('/online'+query+'&wire='+COMPACT_SNAPSHOT_V2)).arrayBuffer()),unifiedDefaultPage);
 });
 
 test('private compact and legacy clients see equal same-tick active ACK and final, fallback on same seat is full',async t=>{
@@ -228,7 +230,7 @@ test('private V3 is explicitly gated and preserves V2, legacy frames and authori
  const format=v3.COMPACT_SNAPSHOT_V3, queryV3='?wire='+format;
  const h={[SNAPSHOT_WIRE_HEADER]:format};
  const normal=await serve(t,{},makeUnifiedServer);
- assert.deepEqual(Buffer.from(await (await normal.call('/online'+queryV3)).arrayBuffer()),makeGamePage());
+ assert.deepEqual(Buffer.from(await (await normal.call('/online'+queryV3)).arrayBuffer()),unifiedDefaultPage);
  assert.equal((await normal.call('/client-compact-v3.js')).status,404);
  assert.equal((await normal.call('/snapshot-wire-v3.js')).status,404);
  const app=await serve(t,{privateSnapshotWireV2:true,privateSnapshotWireV3:true});

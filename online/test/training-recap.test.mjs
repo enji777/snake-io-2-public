@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {makeTrainingLesson} from '../public/training-lesson.js';
 
 const client=await readFile(new URL('../public/client.js',import.meta.url),'utf8');
-const source=client.slice(client.indexOf('const lessonEntry='),client.indexOf("if(params.has('room'))"));
+const source=client.slice(client.indexOf('const lessonEntry='),client.indexOf('function friendCodeState('));
 const fixture=()=>{
  const elements=new Map();
  const $=name=>{

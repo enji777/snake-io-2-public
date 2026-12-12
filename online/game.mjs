@@ -6,6 +6,7 @@ const wideWorld=Object.freeze({width:1536,height:1056});
 export const worldFor=room=>room.wideTraining===true?wideWorld:world;
 const foodTarget=room=>room.wideTraining===true?79:35;
 const radius=8;
+const spawnBodySize=12,spawnSpacing=6;
 const magnet={durationMs:6000,pickupDistance:96,pickupRadius:20,attractRadius:145,speed:260};
 const bodyShield={pickupDistance:205,pickupRadius:20,graceMs:240,brokenMs:360};
 const portals={entryDistance:315,triggerRadius:20,wallPadding:18,clearance:20,cooldownMs:800};
@@ -63,22 +64,34 @@ export function addPlayer(room,nick,{deferSpawn=false}={}){
   const id=randomBytes(9).toString('base64url');
   const player={id,token:randomBytes(24).toString('base64url'),nick, color:['#7df0b6','#f6ac63','#84a9ff','#dd94ef','#f9e574'][room.players.size%5], streams:new Set(),seen:Date.now(),seq:0,inputAt:0,budget:24};
   room.players.set(id,player);
-  if(deferSpawn){
-    // A next-round seat must not consume RNG or add a body to a live match.
+  if(deferSpawn||!respawn(room,player)){
+    // A queued or initially blocked seat still needs a complete, renderable
+    // snapshot. A blocked free-arena seat can explicitly try spawning again.
     const world=worldFor(room);
     Object.assign(player,{alive:false,x:world.width/2,y:world.height/2,heading:0,turn:0,spin:0,
-      boost:false,score:0,shield:0,travel:0,body:[],bodySerial:0,queuedNext:true});
-  }else respawn(room,player);
+      boost:false,score:0,shield:0,travel:0,body:[],bodySerial:0,
+      ...(deferSpawn?{queuedNext:true}:!room.round?{spawnPending:true}:{})});
+  }
   return player;
 }
 export function respawn(room,p){
   let x=0,y=0;const world=worldFor(room);
+  const occupied=snakes(room).filter(q=>q!==p&&q.alive);
+  const checkTail=sharedEndless(room),pickups=checkTail?room.pickups:null;
+  const tailLength=(spawnBodySize-1)*spawnSpacing,tailMargin=(2*radius+2)**2;
   for(let i=0;i<32;i++){
     x=rand(room,110,world.width-110);y=rand(room,110,world.height-110);
-    if(snakes(room).filter(q=>q!==p&&q.alive).every(q=>q.body.every(b=>d2(b,{x,y})>65**2)))break;
+    const head={x,y};
+    const separated=occupied.every(q=>q.body.every(b=>{
+      if(d2(b,head)<=65**2)return false;
+      // Initial heading is right; the whole straight tail starts to the left.
+      return !checkTail||d2(b,{x:bound(b.x,x-tailLength,x),y})>=tailMargin;
+    }));
+    if(separated&&!pickups?.some(k=>d2(k,head)<V2.pickupClearance**2))break;
     if(i===31)return false;
   }
-  Object.assign(p,{x,y,heading:0,spin:0,turn:0,boost:false,score:0,alive:true,defeat:null,shield:45,body:Array.from({length:12},(_,i)=>({x:x-i*6,y})),travel:0,bodySerial:0,...(room.rulesV2?{kills:0,killedBy:null,defeatedBy:null,boostTicks:0,boostActive:false,magnetMs:0,speedMs:0,doubleMs:0}:{})});
+  delete p.spawnPending;
+  Object.assign(p,{x,y,heading:0,spin:0,turn:0,boost:false,score:0,alive:true,defeat:null,shield:45,body:Array.from({length:spawnBodySize},(_,i)=>({x:x-i*spawnSpacing,y})),travel:0,bodySerial:0,...(room.rulesV2?{kills:0,killedBy:null,defeatedBy:null,boostTicks:0,boostActive:false,magnetMs:0,speedMs:0,doubleMs:0}:{})});
   return true;
 }
 export function applyInput(p,input,now=Date.now()){
@@ -257,10 +270,11 @@ function stepPortals(room,state,active,dead,world,dt){
 // snake-upgrade-4: gameplay v2. Active only when room.rulesV2===true (never on wide training).
 export const V2=Object.freeze({maxGrowth:144,boostCostTicks:5,dropPerScore:1,minDrop:3,foodCap:220,
 feedSize:6,feedTicks:250,botTarget:6,maxBots:5,botRespawnTicks:75,
-pickupEveryTicks:200,maxPickups:2,pickupRadius:20,magnetMs:6000,speedMs:3000,doubleMs:8000,magnetRadius:145,magnetSpeed:260});
+pickupEveryTicks:200,maxPickups:2,pickupRadius:20,pickupClearance:40,magnetMs:6000,speedMs:3000,doubleMs:8000,magnetRadius:145,magnetSpeed:260});
 const v2Names=['Иней','Вихрь','Искра','Комета','Тень'];
 const v2Colors=['#f9d883','#deaaff','#ff916a','#58dcff','#c6ff4d'];
 const v2Kinds=['magnet','speed','double'];
+const sharedEndless=room=>room.rulesV2===true&&!room.round&&!room.training&&!room.quick&&!room.wideTraining;
 function v2Timers(p){p.magnetMs??=0;p.speedMs??=0;p.doubleMs??=0;p.kills??=0;}
 // Speed multiplier for this tick. Boost spends mass and drops it behind the tail.
 export function v2Speed(room,p,dt){
@@ -281,18 +295,35 @@ const ms=dt*1000;
 if(p.magnetMs>0)p.magnetMs=Math.max(0,p.magnetMs-ms);
 if(p.speedMs>0)p.speedMs=Math.max(0,p.speedMs-ms);
 if(p.doubleMs>0)p.doubleMs=Math.max(0,p.doubleMs-ms);
-if(room.pickups?.length){
-const i=room.pickups.findIndex(k=>d2(k,p)<=V2.pickupRadius**2);
-if(i>=0){
-const [k]=room.pickups.splice(i,1);
-if(k.kind==='magnet')p.magnetMs=V2.magnetMs;else if(k.kind==='speed')p.speedMs=V2.speedMs;else p.doubleMs=V2.doubleMs;
-}
-}
 if(p.magnetMs>0)for(const f of room.food){
 const dx=p.x-f.x,dy=p.y-f.y,s=dx*dx+dy*dy;
 if(s===0||s>V2.magnetRadius**2)continue;
 const r=Math.min(1,V2.magnetSpeed*dt/Math.sqrt(s));f.x+=dx*r;f.y+=dy*r;
 }
+}
+// Use final positions from this tick, after lethal collisions. Priority
+// cannot depend on which player entered the room or was simulated first.
+function awardEndlessPickups(room,active){
+ if(!sharedEndless(room)||!room.pickups?.length)return;
+ const claimed=new Set(),limit=V2.pickupRadius**2;
+ for(let i=0;i<room.pickups.length;){
+  const pickup=room.pickups[i];
+  const timer=pickup.kind==='magnet'?'magnetMs':pickup.kind==='speed'?'speedMs':pickup.kind==='double'?'doubleMs':null;
+  if(!timer){i++;continue;}
+  let winner=null,nearest=limit,tied=false;
+  for(const p of active){
+   if(!p.alive||claimed.has(p))continue;
+   const distance=d2(pickup,p);
+   if(!(distance<=nearest))continue;
+   if(winner&&distance===nearest){tied=true;continue;}
+   winner=p;nearest=distance;tied=false;
+  }
+  if(!winner||tied){i++;continue;}
+  // Existing effects apply during movement/food resolution. A new
+  // award starts at the boundary, and affects movement/food next tick.
+  winner[timer]=V2[timer];claimed.add(winner);
+  room.pickups.splice(i,1);
+ }
 }
 // The whole body becomes food (about one pellet per point of mass) and the killer is credited.
 function v2Death(room,p,reason){
@@ -333,9 +364,16 @@ bot.deadAt??=room.tick;
 if(room.tick-bot.deadAt>=V2.botRespawnTicks&&respawn(room,bot))bot.deadAt=null;
 }
 room.pickups??=[];
-if(humans&&room.pickups.length<V2.maxPickups&&room.tick%V2.pickupEveryTicks===0){
-const w=worldFor(room);
-room.pickups.push({kind:v2Kinds[Math.floor(room.random()*v2Kinds.length)],x:rand(room,60,w.width-60),y:rand(room,60,w.height-60)});
+if(sharedEndless(room)&&humans&&room.pickups.length<V2.maxPickups&&room.tick%V2.pickupEveryTicks===0){
+const w=worldFor(room),kind=v2Kinds[Math.floor(room.random()*v2Kinds.length)];
+const occupied=snakes(room).filter(p=>p.alive),clearance=V2.pickupClearance**2;
+// No new pickup under a living head or on top of another pickup. A short
+// exhausted search simply waits for the next regular spawn interval.
+for(let i=0;i<16;i++){
+ const point={x:rand(room,60,w.width-60),y:rand(room,60,w.height-60)};
+ if(occupied.some(p=>d2(p,point)<clearance)||room.pickups.some(p=>d2(p,point)<clearance))continue;
+ room.pickups.push({kind,...point});break;
+}
 }
 }
 function v2Snapshot(room,base){
@@ -407,6 +445,7 @@ if(trainingMagnet)applyMagnet(room,trainingMagnet,p,dt);
   }
   if(trainingPortals)stepPortals(room,trainingPortals,active,dead,world,dt);
   for(const p of dead)kill(room,p,wallDead.has(p)?'wall':'snake');
+  if(room.rulesV2)awardEndlessPickups(room,active);
   while(room.food.length<foodTarget(room))addFood(room);
 if(room.rulesV2)v2Tick(room);
 }
@@ -429,6 +468,7 @@ function baseSnapshot(room){
     ...(gates?{portals:gates.gates.map(g=>({id:g.id,x:rounded(g.x),y:rounded(g.y)}))}:{}),
     players:snakes(room).map(p=>({id:p.id,nick:p.nick,...(p.bot?{bot:true}:{}),color:p.color,...(p.skin?{skin:p.skin}:{}),alive:p.alive,shield:p.shield>0,score:p.score,heading:p.heading,...(room.arena==='ice'?{spin:p.spin}:{}),turn:p.turn,boost:p.boost,ack:p.seq,bodySerial:p.bodySerial,x:rounded(p.x),y:rounded(p.y),body:p.body.map(b=>[rounded(b.x),rounded(b.y)]),
       ...(!p.alive&&!p.bot&&(p.defeat==='wall'||p.defeat==='snake')?{defeat:p.defeat}:{}),
+      ...(!p.alive&&!p.bot&&p.spawnPending===true?{spawnPending:true}:{}),
       ...(p.alive&&effect?.owner===p.id&&effect.remainingMs>0?{magnetMs:Math.ceil(effect.remainingMs)}:{}),
       ...(p.alive&&shield?.owner===p.id?{
         ...(shield.charged?{bodyShield:true}:{}),

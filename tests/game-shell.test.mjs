@@ -130,3 +130,18 @@ test('temporary profile warns at both password entry and a deep link to match hi
   assert.doesNotMatch((await html(ordinary,path+(path.includes('?')?'&':'?')+'temporary=1')).body,/id="temporary-(?:profile|history)-warning"/);
  }
 });
+
+test('unified routes describe the effective Quick fallback with classic rules',async t=>{
+ for(const delay of [0,15000,2750]){
+  const get=await setup(t,()=>makeUnifiedServer({dbPath:':memory:',gameplayV2:false,quickBotFillMs:delay}));
+  for(const path of ['/','/online','/online/']){
+   const {body}=await html(get,path);
+   const quick=/<dt>Быстрый матч 1 на 1<\/dt><dd>([^<]*)<\/dd>/.exec(body)?.[1];
+   assert.ok(quick,path);
+   assert.match(quick,/Без рейтинга и монет\./);
+   assert.match(body,/<dt>Свободная арена<\/dt>/);
+   if(delay===0)assert.doesNotMatch(quick,/бот/);
+   else assert.ok(quick.includes('Если соперника нет '+(delay===15000?'15':'2,75')+' с, может добавиться бот с пометкой.'),quick);
+  }
+ }
+});

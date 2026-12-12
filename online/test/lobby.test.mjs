@@ -1,3 +1,4 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -107,7 +108,7 @@ test('quick match rematch submits the quick intent rather than creating a regula
  const intents=[];
  let resetRoomActions;
  const ctxScope={$,document:{hidden:false},session:{quick:true},online:true,deviceControlsUnavailable:()=>false,snapshot:{round:{phase:'finished'}},roomActionFlights:new Map(),
-  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,
+  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,requestTimeoutSignal,
   endpoint:()=>'/old/leave',auth:()=>({}),
   fetch:async()=>({status:200,headers:{get:()=> 'application/json'},json:async()=>({ok:true})}),
   returnToLobby:()=>{resetRoomActions();ctxScope.session=null;},joinRoom:async intent=>intents.push(intent)};
@@ -182,7 +183,7 @@ test('slow admission announces once, stops waiting and does not replay a pending
 
 test('ambiguous Quick confirmation remains labeled with its original arena when choosing another',async()=>{
  const x=lobby('','ice',undefined,'',{
-  crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,
+  crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,requestTimeoutSignal,
   setTimeout:()=>1,clearTimeout(){},
   fetch:async(url)=>url==='/room'?{ok:true,status:201,json:async()=>null}:
     {ok:false,status:404,json:async()=>({error:'not_found'})}

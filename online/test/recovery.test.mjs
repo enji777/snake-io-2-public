@@ -1,3 +1,4 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RECOVERY_WINDOW_MS,retryWait,streamEndReason,watchSnapshots} from '../public/recovery.js';
@@ -25,4 +26,15 @@ test('only a recognized server response ends a pending reconnect',()=>{
  assert.equal(streamEndReason(404,'not_found'),null);
  assert.equal(streamEndReason(404,null),null);
  assert.equal(streamEndReason(503,'room_not_found'),null);
+});
+
+test('request deadlines use native support when present and abort with the same bound without it',()=>{
+ const exact=AbortSignal.timeout(6000);
+ assert.equal(requestTimeoutSignal(6000,{native:{timeout(ms){assert.equal(ms,6000);return exact;}},
+  later(){assert.fail('native deadline must not create fallback timer');}}),exact);
+ let expire;
+ const reduced=requestTimeoutSignal(2400,{native:{},later(fn,ms){assert.equal(ms,2400);expire=fn;}});
+ assert.equal(reduced.aborted,false);
+ expire();
+ assert.equal(reduced.aborted,true);
 });
