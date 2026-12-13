@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gameplayFeed,gameplayBoost,gameplayPowers,gameplayZoom,cameraView} from '../online/public/motion.js';
+import {gameplayFeed,gameplayBoost,gameplayPowers,gameplayPowerStates,gameplayZoom,cameraView} from '../online/public/motion.js';
 
 test('v2 feed is bounded, de-duplicates and distinguishes players with the same name',()=>{
  const entry={tick:205,victim:'Имя',victimId:'p1',killer:'Друг',cause:'snake'};
@@ -36,4 +36,18 @@ test('arena camera zoom follows growth smoothly and preserves bounds and legacy 
  assert.ok(eased.width>start.width&&eased.width<grown.width);
  assert.ok(grown.x>=0&&grown.y>=0&&grown.height+grown.y<=world.height+1e-8);
  assert.equal(cameraView(world,viewport,player).width,465);
+});
+
+
+test('power chips use only current live authoritative timers and stable icon identities',()=>{
+ const frame={rules:'v2',round:{phase:'active'}};
+ const p={alive:true,magnetMs:1,speedMs:3000,doubleMs:1001};
+ assert.deepEqual(gameplayPowerStates(frame,p),[
+  {kind:'magnet',label:'Магнит',icon:'∪',seconds:1},
+  {kind:'speed',label:'Скорость',icon:'⚡',seconds:3},
+  {kind:'double',label:'Еда ×2',icon:'×2',seconds:2}
+ ]);
+ for(const phase of ['waiting','countdown','finished','settling'])assert.deepEqual(gameplayPowerStates({...frame,round:{phase}},p),[]);
+ assert.deepEqual(gameplayPowerStates(frame,{alive:true,magnetMs:-5,speedMs:'1',doubleMs:0}),[]);
+ assert.deepEqual(gameplayPowerStates(frame,{...p,alive:false}),[]);
 });

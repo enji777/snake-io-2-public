@@ -25,11 +25,13 @@ function fixture(seat={},arena,oldHtml=false){
  };
  const scope={$,motion:{},practiceBestNote:null,navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{activeElement:null,createElement:node},session:{id:'me',mode:'timed',...seat},
   snapshot:{arena,players:[own]},online:true,paintedRound:'',roundUiKey:'',pose:null,roundAnnouncement:$('round-announcement'),announcedFinal:null,announcedDeadline:null,getComputedStyle:()=>({getPropertyValue:()=> '1'}),
-  boosting:false,angle:0,sendControl(){},clearGameInput(){},focusArena(){}};
+  boosting:false,angle:0,state(){},sendControl(){},clearGameInput(){},focusArena(){}};
  const api=runInNewContext(
   fragment('function setRoomActionCue(', 'function resetRoomActions(')+
+  fragment('function gameplayKills(', 'let lastGameplayAnnouncement=')+
   fragment('function overlay(', 'function state(')+
-  fragment('const roundRu=', 'function paintHud(')+'\n({overlay,paintRound,setClockPending(x){awaitingNetworkSnapshot=x;}})',scope);
+  fragment('function retainShownFinal(', 'function sendControl(')+
+  fragment('const roundRu=', 'function paintHud(')+'\n({overlay,paintRound,retainShownFinal,setClockPending(x){awaitingNetworkSnapshot=x;}})',scope);
  return {scope,context:$('result-context'),reward:$('result-reward-note'),$:id=>$(id),...api};
 }
 
@@ -478,4 +480,37 @@ test('the accepted final remains visible while an ordinary room host reconnects'
  x.paintRound({...round,host:'me'},own);
  assert.match(replay.textContent,/в этой же комнате/);
  assert.equal(x.$('round-start').hidden,false);
+});
+
+test('V2 final ranks and score margin say points, including a retained final',()=>{
+ const x=fixture({},'night'),peer={id:'peer',nick:'Друг',score:4,rank:2};
+ const played={...finish,ranking:[own,peer]};
+ x.paintRound(played,own);
+ assert.match(x.$('round-results').children[0].children[2].textContent,/7 ед\./);
+ x.scope.snapshot.rules='v2';
+ x.paintRound(played,own);
+ const result=x.$('round-results').children[0];
+ assert.match(result.children[2].textContent,/7 оч\./);
+ assert.match(x.context.textContent,/Отрыв: 3 оч\./);
+ x.scope.snapshot.round=played;
+ assert.equal(x.retainShownFinal('Переподключаюсь…'),true);
+ assert.equal(x.$('round-results').children[0],result);
+ assert.match(result.children[2].textContent,/7 оч\./);
+});
+
+test('Quick announces a bot only from the accepted opponent or final ranking',()=>{
+ const x=fixture({quick:true,training:false},'night'),bot={id:'bot-1',nick:'Иней',bot:true,alive:true,score:4,rank:2};
+ const countdown={...finish,phase:'countdown',leftMs:2000,ranking:[]};
+ x.scope.snapshot.players=[own,bot];
+ x.paintRound(countdown,own);
+ assert.match(x.$('overlay-text').textContent,/Соперник — бот/);
+ x.scope.snapshot.players=[own,{...bot,bot:false}];
+ x.paintRound(countdown,own);
+ assert.equal(x.$('overlay-text').textContent,'Старт через 2…');
+ x.scope.snapshot.players=[own];
+ x.paintRound({...finish,ranking:[own,bot]},own);
+ assert.match(x.context.textContent,/Быстрый матч с ботом/);
+ assert.equal(x.reward.textContent,'В этом режиме наград нет');
+ x.paintRound({...finish,ranking:[own,{...bot,bot:false}]},own);
+ assert.match(x.context.textContent,/Быстрый матч · 1 на 1/);
 });

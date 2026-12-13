@@ -8,38 +8,42 @@
 :root{color-scheme:dark;--bg:#0b1020;--card:#141b33;--line:#26305a;--text:#e8ecff;--muted:#9aa6d6;--accent:#7df0b6;--gold:#f9d883;--bad:#ff8a8a}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 0%,#1b2550 0,var(--bg) 60%);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:640px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:14px}
+main{max-width:640px;margin:0 auto;padding:24px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{margin:0;font-size:1.6rem}
 h2{margin:0 0 10px;font-size:1.05rem}
-nav{display:flex;gap:14px}
+nav{display:flex;flex-wrap:wrap;gap:14px}
 nav a{color:var(--accent);text-decoration:none;font-weight:600}
-a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,[tabindex="-1"]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
 .level{display:flex;align-items:baseline;gap:10px}
 .level b{font-size:2rem;color:var(--gold)}
 .bar{height:10px;background:#0e1430;border-radius:99px;overflow:hidden;margin:10px 0 6px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#58dcff);transition:width .4s}
 .muted{color:var(--muted);font-size:.9rem}
+.row,.level{flex-wrap:wrap}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card,.row>*{min-width:0;overflow-wrap:anywhere}
 ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 li{display:grid;gap:6px;padding:10px 0;border-top:1px solid #1d2546}
 li:first-child{border-top:0;padding-top:0}
-button{font:inherit;font-weight:600;color:#08131f;background:var(--accent);border:0;border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;white-space:nowrap}
-button:disabled{background:var(--line);color:var(--muted);cursor:default}
+button{font:inherit;font-weight:600;color:#08131f;background:var(--accent);border:0;border-radius:10px;padding:9px 14px;min-height:44px;max-width:100%;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+button:disabled,button[aria-disabled=true]{background:var(--line);color:var(--muted);cursor:default}
 form{display:flex;gap:8px;flex-wrap:wrap}
-input{flex:1 1 200px;font:inherit;color:var(--text);background:#0e1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px}
+input{flex:1 1 200px;min-width:0;max-width:100%;font:inherit;color:var(--text);background:#0e1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px}
 .msg{min-height:1.2em;font-size:.9rem;color:var(--muted)}
 .msg.bad{color:var(--bad)}
 [hidden]{display:none!important}
+.beta-storage-note{margin:0;padding:10px 12px;color:#ffe7a7;background:#30291d;border:1px solid #756237;border-radius:10px;font-size:.9rem;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
 <header>
-<h1>Прогресс</h1>
+<h1 id="progress-title" tabindex="-1">Прогресс</h1>
 <nav><a href="/leaderboard">Лидеры</a><a href="/">В игру</a></nav>
 </header>
+<!-- temporary-beta-notice -->
 
 <section class="card" id="login" hidden>
 <h2>Нужен аккаунт</h2>
@@ -55,13 +59,13 @@ input{flex:1 1 200px;font:inherit;color:var(--text);background:#0e1430;border:1p
 
 <section class="card" style="margin-top:14px">
 <div class="row">
-<div><h2>Награда дня</h2><div class="muted" id="daily-note"></div></div>
+<div><h2 id="daily-title" tabindex="-1">Награда дня</h2><div class="muted" id="daily-note"></div></div>
 <button type="button" id="daily">Забрать</button>
 </div>
 </section>
 
 <section class="card" style="margin-top:14px">
-<h2>Задания на сегодня</h2>
+<h2 id="quests-title" tabindex="-1">Задания на сегодня</h2>
 <ul id="quests"></ul>
 <p class="muted" style="margin:12px 0 0">Считаются обычные матчи на время с аккаунтом. Задания на очки берут счёт на финише: если рывок расходует массу, счёт снижается. Обновление в 00:00 UTC.</p>
 </section>
@@ -71,12 +75,14 @@ input{flex:1 1 200px;font:inherit;color:var(--text);background:#0e1430;border:1p
 <p class="muted" style="margin:0 0 10px">Логин никто не увидит. От 3 до 16 символов, без мата.</p>
 <form id="name-form">
 <input id="name" maxlength="16" autocomplete="nickname" aria-label="Игровое имя" placeholder="Например, Неоновый змей">
-<button type="submit">Сохранить</button>
+<button id="name-save" type="submit">Сохранить</button>
 </form>
 <div class="msg" id="name-msg" role="status"></div>
 </section>
 </div>
-<div class="msg" id="msg" role="status"></div>
+<div class="msg" id="msg" role="status">Загружаем прогресс…</div>
+<button type="button" id="progress-retry" aria-describedby="msg" hidden>Повторить загрузку</button>
+<a id="progress-reopen" href="/progress" aria-describedby="msg" hidden>Открыть прогресс текущего аккаунта</a>
 </main>
 <script type="module" src="/progress.js"></script>
 </body>

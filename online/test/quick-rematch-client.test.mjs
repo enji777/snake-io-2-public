@@ -1,3 +1,4 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -15,7 +16,7 @@ function fixture({respond=async()=>proof(),phase='finished',quick=true}={}){
  const leave={disabled:false},document={hidden:false};
  const scope={
   session:seat,online:true,snapshot:{round:{phase}},document,$:id=>{if(id==='room-refresh-client')return null;assert.equal(id,'leave');return leave;},
-  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,
+  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,requestTimeoutSignal,
   endpoint:(who,verb)=>{assert.equal(who,seat);assert.equal(verb,'leave');return '/old/leave';},
   auth:()=>({authorization:'synthetic-fixture'}),state:note=>notes.push(note),
   async fetch(url,options){

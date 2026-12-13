@@ -70,3 +70,27 @@ test('button-mask release while an auxiliary button is held releases only the ca
  assert.deepEqual(canvas.released,[8]);
  assert.equal(ctx.boostPointer,17);
 });
+
+test('mouse hover cannot steal a live touch or pen steering contact',()=>{
+ const target=()=>({
+  events:{},addEventListener(name,fn){this.events[name]=fn;},setPointerCapture(){}
+ });
+ const canvas=target(),boost=target(),points=[];
+ const ctx={canvas,boostControl:boost,gameInputPageActive:()=>true,trackedPointer:null,boostPointer:null,
+    session:{},spectateView:null,aim:e=>points.push(e.pointerId),hideTouchAim(){}};
+ const start=source.indexOf('const gameplayPress='),end=source.indexOf("document.addEventListener('visibilitychange'",start);
+ assert.ok(start>=0&&end>start);
+ runInNewContext(source.slice(start,end),ctx);
+ const pointer=(pointerType,pointerId,buttons=1)=>({pointerType,pointerId,buttons,button:0});
+ for(const [type,release] of [['touch','pointerup'],['pen','lostpointercapture'],['touch','pointercancel']]){
+  points.length=0;
+  canvas.events.pointermove(pointer('mouse',1,0));
+  canvas.events.pointerdown(pointer(type,9));
+  canvas.events.pointermove(pointer('mouse',1,0));
+  canvas.events.pointermove(pointer('touch',7));
+  canvas.events.pointermove(pointer(type,9));
+  canvas.events[release](pointer(type,9,0));
+  canvas.events.pointermove(pointer('mouse',1,0));
+  assert.deepEqual(points,[1,9,9,1]);
+ }
+});

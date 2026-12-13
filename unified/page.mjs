@@ -37,9 +37,9 @@ function insertOnce(html,marker,replacement){
   return html.replace(marker,replacement);
 }
 
-export function makeGamePage({temporaryAccounts=false,leaderboard=!temporaryAccounts,publicBeta=false}={}){
+export function makeGamePage({temporaryAccounts=false,leaderboard=!temporaryAccounts,publicBeta=false,gameplayV2=false,quickBotFillMs=0}={}){
   let html=renderLobbyHelp(readFileSync(new URL('../online/public/index.html',import.meta.url),'utf8'),
-    temporaryAccounts&&!publicBeta?'test':'unified');
+    temporaryAccounts&&!publicBeta?'test':'unified',{gameplayV2,quickBotFillMs});
   html=insertOnce(html,'</head>','<link rel="stylesheet" href="/shell.css"><script src="/shell.js" type="module"></script></head>');
   if(leaderboard)html=insertOnce(html,'<html lang="ru">','<html lang="ru" data-public-display-names>');
   html=insertOnce(html,'<!-- shell-leaderboard-entry -->',leaderboard?'<a href="/leaderboard">Таблица лидеров</a><a href="/progress">Прогресс и задания</a>':'');

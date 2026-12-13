@@ -3,9 +3,10 @@ import {skinFor} from './skins.js';
 import * as recovery from './recovery.js';
 import * as visuals from './visual.js';
 import * as motion from './motion.js';
-const TRAINING_REPORT_UI_BUILD='a386b57445303589';
+const TRAINING_REPORT_UI_BUILD='71ad82c36a8e4d7b';
 const {makeControlQueue,predictPose,interpolationPair,interpolatePlayer,advanceLocal,cameraView,cameraPoint}=motion;
 const {retryWait,streamEndReason,watchSnapshots}=recovery;
+const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeout(ms));
 const {collectImpacts,drawArena,drawFood,drawHead,drawImpacts}=visuals;
 // A cached older renderer can still play; pickup halos are optional.
 const collectFoodBursts=visuals.collectFoodBursts??(()=>[]);
@@ -13,6 +14,7 @@ const drawFoodBursts=visuals.drawFoodBursts??(()=>{});
 const drawMagnetPickup=visuals.drawMagnetPickup??(()=>{});
 const drawMagnetAura=visuals.drawMagnetAura??(()=>{});
 const drawGameplayPickup=visuals.drawGameplayPickup??(()=>{});
+const drawEndlessMapPickups=visuals.drawEndlessMapPickups??null;
 const gameplayBoost=motion.gameplayBoost??((_frame,_player,pressed)=>Boolean(pressed));
 const drawBodyShieldPickup=visuals.drawBodyShieldPickup??(()=>{});
 const drawBodyShieldAura=visuals.drawBodyShieldAura??(()=>{});
@@ -63,6 +65,7 @@ function paintGameplayFeed(frame,now){
 const wideEntry=document.getElementById('wide-training'),wideChallengeEntry=document.getElementById('wide-challenge');
 const wideHeader={'X-Snake-Wide-Training':'1'};
 const wideMapHelp=$('wide-minimap-help');
+const endlessMapHelp=$('endless-minimap-help');
 
 // Optional presentation for powers in the reward-free large training arena.
 function wideTraining(seat){return seat?.wideTraining===true&&seat?.training===true;}
@@ -151,28 +154,60 @@ function paintTrainingEdge(own){
  edgeHud.textContent='Граница рядом: '+edgeLabels[edge];
  edgeHud.hidden=false;
 }
+function canShowEndlessMap(frame,player,connected){
+ return Boolean(drawEndlessMapPickups&&connected&&frame?.rules==='v2'&&frame.round==null&&
+  session?.mode==='sandbox'&&!session.training&&!session.quick&&player?.alive===true);
+}
 function paintTrainingPowers(frame,player){
  paintSpawnProtection(frame,player);
  const training=online&&gameInputPageActive()&&session?.training===true&&frame?.round?.phase==='active'&&player?.alive===true;
  const wide=training&&wideTraining(session);
  const hideMapHelp=!wide||!drawTrainingMapPickups;
  if(wideMapHelp&&wideMapHelp.hidden!==hideMapHelp)wideMapHelp.hidden=hideMapHelp;
+ if(endlessMapHelp){
+  const show=canShowEndlessMap(frame,player,online&&gameInputPageActive());
+  if(endlessMapHelp.hidden===show)endlessMapHelp.hidden=!show;
+ }
  paintTrainingEdge(training?player:null);
  paintMagnet(wide?frame:null,wide?player:null);
  paintBodyShield(wide?frame:null,wide?player:null);
 
 }
 
+const gameplayPowerBadges=new Map();
 function paintGameplayPowers(frame,player){
- const texts=online&&gameInputPageActive()?(motion.gameplayPowers?.(frame,player)??[]):[];
- if(texts.length&&!gameplayPowersHud){
-  gameplayPowersHud=createPowerHud('gameplay-powers','timer');
-  gameplayPowersHud.setAttribute('aria-live','off');
+ const playing=online&&gameInputPageActive()&&(!frame?.round||frame.round.phase==='active');
+ const badges=Boolean(motion.gameplayPowerStates);
+ const active=playing?(motion.gameplayPowerStates?.(frame,player)??motion.gameplayPowers?.(frame,player)??[]):[];
+ if(!active.length&&!gameplayPowersHud)return;
+ if(!gameplayPowersHud){
+  gameplayPowersHud=document.createElement('div');
+  gameplayPowersHud.id='gameplay-powers';gameplayPowersHud.className='gameplay-power-deck';
+  gameplayPowersHud.setAttribute('role','timer');gameplayPowersHud.setAttribute('aria-live','off');
+  gameplayPowersHud.setAttribute('aria-label','Активные бонусы');
+  canvas.after(gameplayPowersHud);
  }
- if(gameplayPowersHud){
-  const text=texts.join(' · ');
-  if(gameplayPowersHud.textContent!==text)gameplayPowersHud.textContent=text;
-  if(gameplayPowersHud.hidden!==!text)gameplayPowersHud.hidden=!text;
+ const hud=gameplayPowersHud;
+ if(hud.hidden!==!active.length)hud.hidden=!active.length;
+ if(!badges){
+  const text=active.join(' · ');
+  if(hud.textContent!==text)hud.textContent=text;
+  return;
+ }
+ for(const item of active){
+  let badge=gameplayPowerBadges.get(item.kind);
+  if(!badge){
+   const el=document.createElement('span'),icon=document.createElement('span'),text=document.createElement('span');
+   el.className='gameplay-power-badge';el.dataset.power=item.kind;
+   icon.className='gameplay-power-icon';icon.textContent=item.icon;icon.setAttribute('aria-hidden','true');
+   el.append(icon,text);hud.append(el);badge={el,text};gameplayPowerBadges.set(item.kind,badge);
+  }
+  const value=item.label+' '+item.seconds+' с';
+  if(badge.text.textContent!==value)badge.text.textContent=value;
+  if(badge.el.hidden)badge.el.hidden=false;
+ }
+ for(const [kind,{el}] of gameplayPowerBadges){
+  if(!el.hidden&&!active.some(p=>p.kind===kind))el.hidden=true;
  }
 }
 
@@ -356,13 +391,16 @@ if(lessonClose)lessonClose.onclick=()=>{
  shownLesson=null;lessonHud.hidden=true;focusArena();
 };
 
-if(params.has('room'))form.elements.room.value=params.get('room').slice(0,24).toUpperCase();
 function friendCodeState(value){
  const code=value.trim().toUpperCase();
  if(!code)return {code,state:'create'};
  if(!/^[A-HJ-NP-Z2-9]+$/.test(code)||code.length>6)return {code,state:'invalid'};
  return {code,state:code.length===6?'ready':'partial'};
 }
+// Match the pasted-link rule: do not guess a room when a shared URL
+// contains more than one room parameter, even if they look identical.
+let ambiguousInvite=params.getAll('room').length>1;
+if(!ambiguousInvite&&params.has('room'))form.elements.room.value=params.get('room').slice(0,24).toUpperCase();
 function knownArenaName(arena){
  return arena==='ice'?'Лёд':arena==='night'?'Ночной биом':'';
 }
@@ -370,6 +408,7 @@ let roomNeedsPassword=false,selectedDirectoryCode='',selectedDirectoryTitle='',s
 let checkingListedSelection=false;
 const selectedRoomCheckingMessage='Проверяю комнату. Пароль останется в поле.';
 const selectedRoomOfflineMessage='Нет связи. Пароль останется в поле до обновления списка.';
+const selectedRoomUnconfirmedMessage='Не удалось подтвердить комнату. Обнови список; пароль останется в поле.';
 const selectedRoomGoneMessage='Этой комнаты больше нет в списке. Выбери другую или очисти код.';
 function setRoomPasswordVisible(visible){
  const password=form.elements.roomPassword,toggle=$('room-password-toggle');
@@ -379,12 +418,13 @@ function setRoomPasswordVisible(visible){
  if(toggle.textContent!==label)toggle.textContent=label;
 }
 const syncArenaOption=()=>{
- const room=form.elements.room,{code,state}=friendCodeState(room.value),joining=state!=='create';
+ const room=form.elements.room,{code,state}=ambiguousInvite?{code:'',state:'invalid'}:friendCodeState(room.value),joining=state!=='create';
  const listedSelection=state==='ready'&&code===selectedDirectoryCode;
  const gone=listedSelection&&selectedDirectoryGone;
  const checking=listedSelection&&!gone&&checkingListedSelection;
  const blocked=listedSelection?(checking?(checkingListedSelection==='offline'?
-  selectedRoomOfflineMessage:selectedRoomCheckingMessage):selectedDirectoryBlock):'';
+  selectedRoomOfflineMessage:checkingListedSelection==='unconfirmed'?
+  selectedRoomUnconfirmedMessage:selectedRoomCheckingMessage):selectedDirectoryBlock):'';
  const queueing=!gone&&state==='ready'&&code===selectedDirectoryCode&&selectedDirectoryNext;
  $('arena-option').hidden=joining;form.elements.arena.disabled=joining||joiningRoom;
  const swap=$('arcade-arena-swap');if(swap)swap.disabled=joining||joiningRoom;
@@ -401,6 +441,21 @@ const syncArenaOption=()=>{
   const showPassword=(showAccess&&access.value==='password')||(!gone&&state==='ready'&&roomNeedsPassword);
   $('room-access-option').hidden=!showAccess;
   access.disabled=!showAccess||joiningRoom;
+  const visibility=$('room-access-note');
+  const visibilityText=access.value==='open'?'Комнату будет видно в списке. Пароль для входа не нужен.':
+   access.value==='password'?'Комнату будет видно в списке. Передай другу пароль отдельно.':
+   'Эта комната не появится у друга в списке. Чтобы он её увидел, выбери «Открытая» или «С паролем».';
+  if(visibility&&visibility.textContent!==visibilityText)visibility.textContent=visibilityText;
+  const preview=$('room-listing-preview'),previewNote=$('room-listing-preview-note'),makeOpen=$('room-listing-make-open');
+  if(preview&&previewNote&&makeOpen){
+   const willList=access.value==='open'||access.value==='password';
+   const previewText=!showAccess?'':!willList?'Скрытая комната. Друг не увидит её в списке: ему понадобится код или ссылка.':
+    access.value==='password'?'В списке будут видны название и ник хозяина. Для входа нужен пароль.':
+    'В списке будут видны название и ник хозяина. Присоединиться сможет любой, пока есть места.';
+   preview.hidden=!showAccess;
+   if(previewNote.textContent!==previewText)previewNote.textContent=previewText;
+   makeOpen.hidden=!showAccess||willList;makeOpen.disabled=joiningRoom;
+  }
   $('room-password-option').hidden=!showPassword;
   password.disabled=!showPassword;password.readOnly=joiningRoom;
   const toggle=$('room-password-toggle');
@@ -431,6 +486,8 @@ const syncArenaOption=()=>{
  button.textContent=queueing?'Записаться на следующий раунд':joining?'Войти в комнату':'Создать комнату';
  button.disabled=joiningRoom||gone||(!checking&&Boolean(blocked))||(joining&&state!=='ready');
  if(checking)button.setAttribute('aria-disabled','true');else button.removeAttribute('aria-disabled');
+ const recheck=$('recheck-listed-room');
+ if(recheck)recheck.hidden=!checking||joiningRoom;
  room.readOnly=joiningRoom;
  const clear=$('clear-friend-code');
  if(clear){clear.hidden=!joining;clear.disabled=joiningRoom;}
@@ -439,7 +496,7 @@ const syncArenaOption=()=>{
   note.hidden=!joining;
   if(joining)room.setAttribute('aria-describedby',note.id);
   else room.removeAttribute('aria-describedby');
-  const message=gone?selectedRoomGoneMessage:blocked|| (state==='ready'?(queueing?
+  const message=ambiguousInvite?'В ссылке несколько кодов комнаты. Введи один код или сбрось приглашение.':gone?selectedRoomGoneMessage:blocked|| (state==='ready'?(queueing?
    (roomNeedsPassword?'Введи пароль комнаты, чтобы занять место в следующем раунде.':'Подтверди запись на следующий раунд.'):
    (roomNeedsPassword?'Введи пароль комнаты, затем нажми «Войти в комнату».':'Код готов. Нажми «Войти в комнату».')):
    state==='partial'?'Допиши код из 6 символов.':
@@ -457,7 +514,8 @@ function editFriendCode(){
  // A stale invitation must not beat the player's new room on refresh.
  const current=friendCodeState(form.elements.room.value).code;
  const invited=friendCodeState(params.get('room')??'').code;
- if(!current||current!==invited)removeInviteParam();
+ if(ambiguousInvite||!current||current!==invited)removeInviteParam();
+ ambiguousInvite=false;
  lobbyMessage();syncArenaOption();
 }
 function roomCodeFromInviteLink(value,here){
@@ -1011,6 +1069,7 @@ function setFrame(obj,restored=false,onAccepted){
  let a=null;
  if(Number.isSafeInteger(player?.ack)&&player.ack>lastAck){
    const t=inputSent.get(player.ack);lastAck=player.ack;
+   queue?.acknowledge(lastAck);
    if(t!==undefined){
      const ms=latestAt-t;
      if(ms>=0&&ms<5000){
@@ -1148,7 +1207,24 @@ function clearGameInput(){
 }
 const roundPlaying=()=>!session||session.mode!=='timed'||
   snapshot?.round?.phase==='active'&&snapshot.round.lobby?.queued?.includes(session.id)!==true;
-function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='',rewardProfile=false,settling=false,guestOffer=false,spectator=null,replay=''){
+const endlessAttemptScores=new WeakMap();
+function endlessAttemptFrame(frame,seat,own){
+ return frame?.rules==='v2'&&!frame.round&&seat?.mode==='sandbox'&&!seat.quick&&!seat.training&&own?.id===seat.id&&
+   own.spawnPending!==true&&(own.alive===true||own.defeat==='wall'||own.defeat==='snake')&&
+   Number.isSafeInteger(own.score)&&own.score>=0;
+}
+function observeEndlessBest(frame,seat,own){
+ if(!endlessAttemptFrame(frame,seat,own))return;
+ const before=endlessAttemptScores.get(seat);
+ if(before===undefined||own.score>before)endlessAttemptScores.set(seat,own.score);
+}
+function endlessDefeatStats(frame,seat,own){
+ if(!endlessAttemptFrame(frame,seat,own)||own.alive!==false)return null;
+ const kills=Number.isSafeInteger(own.kills)&&own.kills>=0?own.kills:0;
+ const best=Math.max(own.score,endlessAttemptScores.get(seat)??0);
+ return [own.score,kills,best];
+}
+function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='',rewardProfile=false,settling=false,guestOffer=false,spectator=null,replay='',endlessRecap=null){
  const hasResult=Boolean(msg&&ranking.length);
  if(!hasResult)shownFinal=null;
  const resultContext=hasResult?context:'',resultRewardNote=hasResult?rewardNote:'';
@@ -1158,7 +1234,8 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
  const showSettlingHelp=Boolean(msg&&!hasResult&&settling===true);
  const watched=typeof spectator?.nick==='string'&&spectator.nick?'Смотришь: '+spectator.nick:'';
  const canSwitch=spectator?.canSwitch===true;
- const key=JSON.stringify([msg,allow,launch,ranking,resultContext,resultRewardNote,resultReplay,showRewardProfile,showSettlingHelp,showGuestOffer,Boolean(spectator),watched,canSwitch]);
+ const recap=!hasResult&&msg&&allow?endlessRecap:null;
+ const key=JSON.stringify([msg,allow,launch,ranking,resultContext,resultRewardNote,resultReplay,showRewardProfile,showSettlingHelp,showGuestOffer,Boolean(spectator),watched,canSwitch,recap]);
  if(roundUiKey===key)return;
  roundUiKey=key;$('overlay').classList.toggle('has-results',ranking.length>0);$('overlay-text').textContent=msg;
  $('overlay').classList.toggle('is-spectating',Boolean(spectator));
@@ -1182,11 +1259,20 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
  const replayNote=$('result-replay');
  if(replayNote){replayNote.hidden=!resultReplay;if(replayNote.textContent!==resultReplay)replayNote.textContent=resultReplay;}
  const settlingHelp=$('settling-help');if(settlingHelp)settlingHelp.hidden=!showSettlingHelp;
+ const recapNode=$('endless-recap');
+ if(recapNode){
+  recapNode.hidden=!recap;
+  if(recap){
+   const values=[$('endless-recap-score'),$('endless-recap-kills'),$('endless-recap-best')];
+   for(let i=0;i<values.length;i++)if(values[i])values[i].textContent=String(recap[i]);
+  }
+ }
  // Change the action buttons on reconnect without removing readable results.
- const resultsKey=JSON.stringify([session?.id,ranking]);
+ const v2=snapshot?.rules==='v2',resultUnit=v2?' оч.':' ед.';
+ const resultsKey=JSON.stringify([session?.id,v2,ranking]);
  if(list.dataset.results!==resultsKey){
   list.dataset.results=resultsKey;
-  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+' ед.'+(snapshot?.rules==='v2'?gameplayKills(p):'');if(p.id===session?.id)el.className='result-own';el.append(rank,nick,score);return el;}));
+  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+resultUnit+(v2?gameplayKills(p):'');if(p.id===session?.id)el.className='result-own';el.append(rank,nick,score);return el;}));
  }
  if(newResults)list.scrollTop=0;
 }
@@ -1286,13 +1372,55 @@ function sendControl(authoredTurn=false,authoredBoost=false){if(online&&queue&&r
 }}
 function setBoost(flag,authored=false){if(flag&&(!online||!roundPlaying()||!gameInputPageActive()))return;if(boosting===flag)return;boosting=flag;$('boost').setAttribute('aria-pressed',String(flag));sendControl(false,authored);}
 function setAngle(next){if(!Number.isFinite(next)||Math.abs(Math.atan2(Math.sin(next-angle),Math.cos(next-angle)))<.014)return;angle=next;sendControl(true);}
-function queueFor(s){return makeControlQueue({send:async payload=>{
+// Only these short requests combine a deadline with explicit
+// cancellation. Avoid requiring AbortSignal.any for gameplay.
+function scopedRequestAbort(ms,parent){
+ const controller=new AbortController();
+ const abort=()=>controller.abort();
+ const timer=setTimeout(abort,ms);
+ if(parent?.aborted)abort();
+ else parent?.addEventListener('abort',abort,{once:true});
+ return {signal:controller.signal,abort,clear(){
+  clearTimeout(timer);
+  parent?.removeEventListener('abort',abort);
+ }};
+}
+function queueFor(s){
+ const flights=new Map();
+ const controlQueue=makeControlQueue({send:async payload=>{
   if(session!==s||!online)return true;
   if(!inputSent.has(payload.seq))inputSent.set(payload.seq,performance.now());
   while(inputSent.size>64)inputSent.delete(inputSent.keys().next().value);
-  try{const r=await fetch(endpoint(s,'input'),{method:'POST',headers:{...auth(s),'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(1600)});return r.ok;}
-  catch{return false}
-}});}
+  const flight={abort:scopedRequestAbort(1600),confirmed:false,timer:null};
+  flights.set(payload.seq,flight);
+  try{
+   const r=await fetch(endpoint(s,'input'),{method:'POST',headers:{...auth(s),'Content-Type':'application/json'},
+    body:JSON.stringify(payload),signal:flight.abort.signal});
+   return r.ok||flight.confirmed;
+  }catch{return flight.confirmed;}
+  finally{flight.abort.clear();clearTimeout(flight.timer);flights.delete(payload.seq);}
+ }});
+ return {
+  offer:controlQueue.offer,
+  acknowledge(through){
+   // The live frame says the server has already applied this sequence
+   // (or a newer one). A missing HTTP reply must not keep all slots busy.
+   // Keep a short grace period for normal, nearly simultaneous replies.
+   for(const [sent,flight] of flights){
+    if(sent>through||flight.confirmed)continue;
+    flight.confirmed=true;
+    flight.timer=setTimeout(()=>flight.abort.abort(),100);
+   }
+  },
+  stop(){
+   controlQueue.stop();
+   for(const flight of flights.values()){
+    clearTimeout(flight.timer);flight.abort.abort();
+   }
+   flights.clear();
+  }
+ };
+}
 function endpoint(s,path){return '/room/'+s.room+'/'+path}
 function auth(s){return {Authorization:'Bearer '+s.token,...(s.wideTraining?wideHeader:{})}}
 const terminalMessages={
@@ -1375,6 +1503,13 @@ function beginSession(p,trainingLesson=null,withWideChallenge=false){
   resetQuickWait();
   pendingFeedBaseline=null;resetFps();paintSeatStorageHint(rememberRoom(p));session=p;gridLayer=null;seq=p.seq;angle=0;snapshot=null;pose=null;retryCount=0;recoveringAt=null;queue=queueFor(p);$('room-caption').textContent=wide?'Большая арена':p.quick?'Быстрый матч · 1 на 1':'Комната';
   $('room-code').textContent=p.quick||wide?'':p.room;$('share').hidden=Boolean(p.quick||wide);
+  const visibility=$('sandbox-directory-status');
+  if(visibility){
+   const text=p.mode==='sandbox'&&!p.quick&&!p.training&&!wide?
+    p.roomAccess==='code'?'Скрыта · вход по коду':p.roomAccess==='open'?'В списке комнат':
+    p.roomAccess==='password'?'В списке · нужен пароль':'':'';
+   visibility.textContent=text;visibility.hidden=!text;
+  }
   const nativeShare=$('native-share');
   if(nativeShare)nativeShare.hidden=Boolean(p.quick||wide)||typeof navigator.share!=='function';
   const name=$('room-display-name');
@@ -1392,14 +1527,14 @@ function beginSession(p,trainingLesson=null,withWideChallenge=false){
 async function recoverAfterReload(manual=false){
   const target=recoverLocator();
   if(!target||joiningRoom||session)return;
-  if(params.has('room')&&String(params.get('room')).trim().toUpperCase()!==target.room)return;
+  if(ambiguousInvite||(params.has('room')&&String(params.get('room')).trim().toUpperCase()!==target.room))return;
   const retry=$('lobby-resume-retry'),focusedRetry=manual&&document.activeElement===retry;
   const retryMessage=()=>lobbyMessage('Не удалось вернуть связь с прежней комнатой.',false,false,false,true);
   joiningRoom=true;$('submit').disabled=$('quick').disabled=$('solo').disabled=true;
   if(manual)retry?.setAttribute('aria-disabled','true');
   lobbyMessage('Возвращаю в прежнюю комнату…',false,false,false,manual);
   try{
-    const signal=AbortSignal.timeout(6000);
+    const signal=requestTimeoutSignal(6000);
     const attempt=async()=>{
       const res=await fetch(endpoint(target,'resume'),{method:'POST',
         headers:{'Content-Type':'application/json','X-Snake-Resume-Mode':'automatic',...(wideEntry?wideHeader:{})},
@@ -1506,21 +1641,70 @@ roomNameInput?.addEventListener('input',()=>{
 });
 if(form.elements.roomAccess&&form.elements.roomPassword){
  const password=form.elements.roomPassword,toggle=$('room-password-toggle');
- toggle?.addEventListener('click',event=>{
-  if(event.isTrusted===true&&!document.hidden&&!joiningRoom&&!session&&!toggle.hidden&&!password.disabled)
-   setRoomPasswordVisible(password.type==='password');
+ const canTogglePassword=()=>!document.hidden&&!joiningRoom&&!session&&!toggle.hidden&&!toggle.disabled&&!password.disabled;
+ const passwordSelection=()=>[password.selectionStart,password.selectionEnd,password.selectionDirection];
+ let editingTouch=null;
+ let passwordEditRevision=0;
+ for(const type of ['pointerdown','keydown','blur'])password.addEventListener(type,()=>{passwordEditRevision++;});
+ toggle?.addEventListener('pointerdown',event=>{
+  if(!event.isPrimary)return;
+  // Read before the tap can dismiss the browser's selection handles.
+  editingTouch=event.isTrusted===true&&event.pointerType==='touch'&&
+   document.activeElement===password&&canTogglePassword()?passwordSelection():null;
  });
- document.addEventListener('visibilitychange',()=>{if(document.hidden)setRoomPasswordVisible(false);});
- addEventListener('pagehide',()=>setRoomPasswordVisible(false));
- form.elements.roomAccess.addEventListener('change',()=>{
-   setRoomPasswordVisible(false);password.value='';password.removeAttribute('aria-invalid');lobbyMessage();syncArenaOption();
-
+ toggle?.addEventListener('pointercancel',()=>{editingTouch=null;});
+ toggle?.addEventListener('mousedown',event=>{
+  // Suppress only the focus step of the compatibility mouse event.
+  // Cancelling pointerdown can also suppress the tap's click in WebKit.
+  if(editingTouch&&event.isTrusted===true&&event.button===0&&
+   document.activeElement===password&&canTogglePassword())event.preventDefault();
+ });
+ toggle?.addEventListener('click',event=>{
+  const selected=editingTouch;editingTouch=null;
+  if(event.isTrusted!==true||!canTogglePassword())return;
+  const selection=document.activeElement===password?
+   (event.detail>0&&selected?selected:passwordSelection()):null;
+  setRoomPasswordVisible(password.type==='password');
+  if(selection){
+   // Changing input type can reset focus/selection in some engines.
+   if(document.activeElement!==password)password.focus({preventScroll:true});
+   const [start,end,direction]=selection;
+   if(start!==null&&end!==null){
+    password.setSelectionRange(start,end,direction??'none');
+    if(selected&&event.detail>0){
+     const revision=++passwordEditRevision,type=password.type;
+     // Chromium can reset the caret again after dispatching the tap.
+     // Repair that late reset only if the player hasn't edited since.
+     requestAnimationFrame(()=>{
+      if(revision===passwordEditRevision&&password.type===type&&
+       document.activeElement===password&&canTogglePassword()&&
+       password.selectionStart===0&&password.selectionEnd===0)
+       password.setSelectionRange(start,end,direction??'none');
+     });
+    }
+   }
+  }
+ });
+ const maskRoomPassword=()=>{editingTouch=null;passwordEditRevision++;setRoomPasswordVisible(false);};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)maskRoomPassword();});
+ addEventListener('pagehide',maskRoomPassword);
+ const access=form.elements.roomAccess,makeOpen=$('room-listing-make-open');
+ const changeRoomAccess=()=>{
+  setRoomPasswordVisible(false);password.value='';password.removeAttribute('aria-invalid');lobbyMessage();syncArenaOption();
+ };
+ access.addEventListener('change',changeRoomAccess);
+ makeOpen?.addEventListener('click',event=>{
+  if(event.defaultPrevented||makeOpen.hidden||makeOpen.disabled||access.disabled||access.value!=='code'||
+   document.hidden||joiningRoom||session||friendCodeState(form.elements.room.value).state!=='create')return;
+  access.value='open';
+  // This edits the draft only. Move focus before hiding this shortcut.
+  access.focus({preventScroll:true});changeRoomAccess();
  });
  form.elements.mode.addEventListener('change',()=>{
    if(form.elements.mode.value==='training'){setRoomPasswordVisible(false);password.value='';password.removeAttribute('aria-invalid');}
    syncArenaOption();
  });
- password.addEventListener('input',()=>{password.removeAttribute('aria-invalid');lobbyMessage();});
+ password.addEventListener('input',()=>{editingTouch=null;passwordEditRevision++;password.removeAttribute('aria-invalid');lobbyMessage();});
 }
 syncArenaOption();
 
@@ -1538,7 +1722,7 @@ $('arcade-room-jump')?.addEventListener('click',event=>{
  const room=form.elements.room;
  // A title doesn't summon the mobile keyboard. For a partially entered
  // code, go straight back to that field without dropping the player's draft.
- const target=friendCodeState(room.value).state==='create'?($('room-editor-title')??form.elements.nick):room;
+ const target=!ambiguousInvite&&friendCodeState(room.value).state==='create'?($('room-editor-title')??form.elements.nick):room;
  if(target&&!target.disabled)target.focus();
 });
 function paintArcadeArena(){
@@ -1578,7 +1762,7 @@ async function loadTrainingLesson(){
  }finally{clearTimeout(timer);}
 }
 async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=null,arenaOverride,withWideChallenge=false){
-  if(joiningRoom||session)return;
+  if(joiningRoom||session||ambiguousInvite)return;
   const showAdmission=(msg,access,refresh)=>lobbyMessage(msg,access,refresh,Boolean(directoryTrigger));
   const delegated=intent==='quick'||intent==='training';
   const requested=friendCodeState(form.elements.room.value);
@@ -1712,7 +1896,7 @@ async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=
        .find(button=>button&&!button.hidden&&!button.disabled);
       next?.focus({preventScroll:next===trigger});
     }
-    if(!session&&directoryNeedsRefresh)requestRoomDirectoryRefresh?.();
+    if(!session&&directoryNeedsRefresh)requestRoomDirectoryRefresh?.({refused:true});
   }
 }
 if(quickConfirmButton)quickConfirmButton.onclick=async()=>{
@@ -1732,7 +1916,7 @@ if(quickConfirmButton)quickConfirmButton.onclick=async()=>{
     // a queue or falls back to issuing a new POST /room.
     const response=await fetch('/quick-admission',{method:'POST',redirect:'error',
       headers:{'Content-Type':'application/json',...admissionProtocol,'X-Snake-Quick-Attempt':attempt.proof},
-      signal:AbortSignal.timeout(3500),body:'{}'});
+      signal:requestTimeoutSignal(3500),body:'{}'});
     const answer=await response.json();
     if(response.status===401&&answer?.error==='staging_access_required'){
       setPendingQuickAdmission();lobbyMessage(terminalMessages.access,true);
@@ -1783,8 +1967,12 @@ function roomDirectoryRule(entry){
 function matchesRoomFilter(entry,query,access,mode='all',arena='all'){
  if((mode!=='all'&&entry.mode!==mode)||(arena!=='all'&&entry.arena!==arena))return false;
  const seats=entry.phase==='joinable'&&entry.players<entry.capacity;
+ // Older servers only advertise "busy". New lists distinguish live
+ // rounds from countdown and finalization; do not conflate those phases.
+ const playing=entry.phase==='busy'&&(entry.roundStage===undefined||entry.roundStage==='playing');
  if((access==='seats'&&!seats)||(access==='open'&&(!seats||entry.locked))||
-  (access==='next'&&!roomOffersNextRound(entry))||(access==='busy'&&entry.phase!=='busy'))return false;
+  (access==='locked'&&(!seats||!entry.locked))||
+  (access==='next'&&!roomOffersNextRound(entry))||(access==='busy'&&!playing))return false;
  return !query||[entry.name,entry.host,entry.code].some(value=>roomDirectorySearchKey(value).includes(query));
 }
 function normalizeRoomDirectory(entries,usableRow){
@@ -1805,7 +1993,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   message=$('room-directory-status'),reload=$('refresh-room-directory'),accessButton=$('room-directory-access');
  const filters=$('room-directory-filters'),queryInput=$('room-filter-query'),accessFilter=$('room-filter-access'),
   modeFilter=$('room-filter-mode'),arenaFilter=$('room-filter-arena'),
-  filterStatus=$('room-filter-status'),resetFilters=$('room-filter-reset'),
+  filterStatus=$('room-filter-status'),resetFilters=$('room-filter-reset'),showLocked=$('room-filter-show-locked'),
   filterOptions=$('room-filter-options'),filterSummary=$('room-filter-summary');
  const routes=$('room-directory-entry-tools'),availability=$('room-directory-availability'),
   browseExisting=$('lobby-browse-existing-rooms'),
@@ -1813,6 +2001,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   directorySummary=directory?.querySelector?.('summary');
  const pw=form.elements.roomPassword,cardsByCode=new Map();
  let fetching=false,lastRows='',confirmedList=false,refreshAfterFetch=null,gateBlocked=false,pausedForNetwork=false,gateRevision=0;
+ let directoryParked=false,directoryPageCached=false,lifecycleRevision=0,directoryRead=null;
  let soughtCode='',highlighted=null,inviteOutsideFilters=false;
  function clearLinkTarget(reapply=false){
   soughtCode='';
@@ -1860,13 +2049,17 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }
   if(!card.li.hidden)card.button.focus();
  }
- function openEditor(create){
+ function openEditor(create,visibility=false){
   if(gateBlocked||joiningRoom||session||!directory.open)return;
-  if(create&&form.elements.room.value){form.elements.room.value='';editFriendCode();}
+  if(create&&(ambiguousInvite||form.elements.room.value)){form.elements.room.value='';editFriendCode();}
+  if(visibility&&form.elements.mode.value==='training'){
+   form.elements.mode.value='timed';syncArenaOption();
+  }
   directory.open=false;
-  (create?form.elements.mode:form.elements.room).focus();
+  (visibility?form.elements.roomAccess:create?form.elements.mode:form.elements.room).focus();
  }
  $('room-directory-create')?.addEventListener('click',()=>openEditor(true));
+ $('room-directory-visibility')?.addEventListener('click',()=>openEditor(true,true));
  $('room-directory-code')?.addEventListener('click',()=>openEditor(false));
  activeList?.addEventListener('click',()=>{
   if(activeList.hidden||session||joiningRoom)return;
@@ -1888,6 +2081,12 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }else directory.open=true;
   directorySummary?.focus();
  });
+ $('recheck-listed-room')?.addEventListener('click',()=>{
+  if(!checkingListedSelection||joiningRoom||session||!directory)return;
+  if(directory.open)void refreshDirectory('button');
+  else directory.open=true;
+  directorySummary?.focus();
+ });
  const say=text=>{if(message.textContent!==text)message.textContent=text;};
  const usableRow=r=>r&&typeof r.code==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(r.code)&&
   typeof r.host==='string'&&typeof r.locked==='boolean'&&
@@ -1895,6 +2094,12 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   ['joinable','full','busy'].includes(r.phase)&&Number.isSafeInteger(r.players)&&r.players>=0&&
   Number.isSafeInteger(r.capacity)&&r.capacity>0;
 
+ function paintLockedShortcut(count){
+  if(!showLocked)return;
+  const hide=!confirmedList||!count;
+  if(hide&&document.activeElement===showLocked&&!document.hidden)(filterSummary??reload).focus({preventScroll:true});
+  if(showLocked.hidden!==hide)showLocked.hidden=hide;
+ }
  function applyRoomFilters(){
   if(!filters||!queryInput||!accessFilter||!filterStatus)return;
   const total=cardsByCode.size,focused=document.activeElement;
@@ -1905,11 +2110,12 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   const losingControlFocus=(hideControls&&filters.contains(focused))||(focused===resetFilters&&!filtering);
   filters.hidden=hideControls;
   if(resetFilters)resetFilters.hidden=!filtering;
-  let visible=0,matched=0,pinned=0,now=0,next=0,losingCardFocus=false;
+  let visible=0,matched=0,pinned=0,now=0,next=0,hiddenLocked=0,losingCardFocus=false;
   for(const {li,entry,button,unconfirmed} of cardsByCode.values()){
    const match=(!unconfirmed||access==='all')&&matchesRoomFilter(entry,query,access,mode,arena);
    const fromInvite=!match&&inviteOutsideFilters&&button===highlighted;
    const show=match||fromInvite;
+   if(confirmedList&&access==='open'&&!show&&!unconfirmed&&matchesRoomFilter(entry,query,'locked',mode,arena))hiddenLocked++;
    if(show){
     visible++;if(match)matched++;else pinned++;
     if(entry.phase==='joinable'&&entry.players<entry.capacity)now++;
@@ -1919,7 +2125,9 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }
   const status=filtering?(total?'По фильтру: '+matched+' из '+total+(pinned?' · +1 по приглашению.':'.'):
    'Фильтры включены. В списке пока нет комнат.'):'';
-  if(filterStatus.textContent!==status)filterStatus.textContent=status;
+  const withShortcut=status+(hiddenLocked?' С паролем доступны: '+hiddenLocked+'.':'');
+  if(filterStatus.textContent!==withShortcut)filterStatus.textContent=withShortcut;
+  paintLockedShortcut(hiddenLocked);
   if(availability){
    availability.hidden=!confirmedList||!visible;
    const note=availability.hidden?'':now||next?'Войти сейчас: '+now+' · На следующий раунд: '+next:'В этих комнатах пока нельзя присоединиться.';
@@ -1934,12 +2142,18 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   filterSummary.setAttribute('aria-expanded',String(willOpen));
  };
  queryInput?.addEventListener('input',()=>{clearLinkTarget();applyRoomFilters();});
- // The list shares the room-creation form. A search's Go/Enter key must
- // never fall through to Create Room; composing text stays with the IME.
+ // A separate form owner isolates implicit submission, even when a
+ // software keyboard sends submit without a keydown. Keep the key
+ // guard for older HTML, and leave composing text with the IME.
+ $('room-directory-search-form')?.addEventListener('submit',event=>event.preventDefault());
  queryInput?.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.isComposing)event.preventDefault();
  });
  for(const select of [accessFilter,modeFilter,arenaFilter])select?.addEventListener('change',()=>{clearLinkTarget();applyRoomFilters();});
+ if(showLocked&&accessFilter)showLocked.onclick=()=>{
+  if(showLocked.hidden||!confirmedList||!directory.open||gateBlocked||joiningRoom||session||navigator.onLine===false)return;
+  clearLinkTarget();accessFilter.value='locked';applyRoomFilters();
+ };
  if(resetFilters&&queryInput&&accessFilter)resetFilters.onclick=()=>{
   clearLinkTarget();queryInput.value='';
   for(const select of [accessFilter,modeFilter,arenaFilter])if(select)select.value='all';
@@ -1947,7 +2161,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
  };
  function blockDirectoryGate(restoreFocus,clearAdmission=false){
   gateRevision++;gateBlocked=true;pausedForNetwork=false;refreshAfterFetch=null;
-  clearLinkTarget();list.replaceChildren();cardsByCode.clear();lastRows='';confirmedList=false;
+  clearLinkTarget();list.replaceChildren();cardsByCode.clear();lastRows='';confirmedList=false;paintLockedShortcut(0);
   confirmListedSelection(false);
   if(availability){availability.hidden=true;availability.textContent='';}
   if(routes)routes.hidden=true;
@@ -1976,15 +2190,26 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
  function disableUnconfirmedRoomCards(){
   // Preserve the nodes and keyboard focus. A successful response must
   // repaint availability even if its list is byte-identical to the cache.
-  lastRows='';confirmedList=false;
+  lastRows='';confirmedList=false;paintLockedShortcut(0);
   if(linkTarget&&highlighted)linkTarget.hidden=true;
   if(availability){availability.hidden=true;availability.textContent='';}
   for(const {button} of cardsByCode.values())button.setAttribute('aria-disabled','true');
+  applyRoomFilters();
+ }
+ function markDirectoryUnavailable(note){
+  disableUnconfirmedRoomCards();
+  if(selectedDirectoryCode&&!selectedDirectoryGone)confirmListedSelection('unconfirmed');
+  say(note);
+ }
+ const hasListedSelection=()=>Boolean(selectedDirectoryCode&&!selectedDirectoryGone);
+ function retireDirectoryRead(){
+  lifecycleRevision++;refreshAfterFetch=null;directoryRead?.abort();
  }
  function pauseDirectoryForNetwork(){
-  if(!directory.open||session||gateBlocked)return;
+  if(session||gateBlocked||(!directory.open&&!hasListedSelection()))return;
+  if(!pausedForNetwork)retireDirectoryRead();
   pausedForNetwork=true;disableUnconfirmedRoomCards();
-  if(selectedDirectoryCode&&!selectedDirectoryGone)confirmListedSelection('offline');
+  if(hasListedSelection())confirmListedSelection('offline');
   say('Нет связи. Список обновится автоматически после подключения.');
  }
  function placeRows(rows,cursor){
@@ -1994,7 +2219,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }
  }
  async function refreshDirectory(manual=false){
-  if(!directory.open||session||document.hidden||joiningRoom||(gateBlocked&&!manual))return;
+  if(!directory.open||session||document.hidden||directoryParked||joiningRoom||(gateBlocked&&!manual))return;
   if(navigator.onLine===false){pauseDirectoryForNetwork();return;}
   if(fetching){
    // A click can come after the earlier request already captured old rooms.
@@ -2003,13 +2228,15 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
    return;
   }
   fetching=true;
+  const read=scopedRequestAbort(4500);directoryRead=read;
   list.setAttribute('aria-busy','true');
-  const revision=gateRevision;
+  const revision=gateRevision,visit=lifecycleRevision;
   if(manual||pausedForNetwork)say('Обновляю список…');
   try{
-   const response=await fetch('/rooms',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(4500)});
+   const response=await fetch('/rooms',{cache:'no-store',redirect:'error',signal:read.signal});
    const body=await response.json();
-   if(revision!==gateRevision||refreshAfterFetch||!directory.open||session||document.hidden||joiningRoom||navigator.onLine===false)return;
+   if(read.signal.aborted)throw Error('directory_read_aborted');
+   if(revision!==gateRevision||visit!==lifecycleRevision||refreshAfterFetch||!directory.open||session||document.hidden||directoryParked||joiningRoom||navigator.onLine===false)return;
    if(response.status===401&&body?.error==='staging_access_required'){
     const active=document.activeElement;
     blockDirectoryGate(active===reload||list.contains(active)||filters?.contains(active)||routes?.contains(active));
@@ -2027,8 +2254,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
    if(draining){
     // Known maintenance is not a broken connection. Keep the existing
     // focused card, but the next join still requires a fresh room list.
-    disableUnconfirmedRoomCards();
-    say(drainHint);
+    markDirectoryUnavailable(drainHint);
     return;
    }
    const {rows,partial}=normalizeRoomDirectory(body.rooms,usableRow);
@@ -2066,7 +2292,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
      else button.removeAttribute('aria-disabled');
      cards.push(li);
      button.onclick=()=>{
-      if(li.hidden||!canEnter||button.getAttribute('aria-disabled')==='true'||pausedForNetwork||navigator.onLine===false||joiningRoom||session)return;
+      if(li.hidden||!canEnter||button.getAttribute('aria-disabled')==='true'||directoryParked||pausedForNetwork||navigator.onLine===false||joiningRoom||session)return;
       const sameLockedRoom=entry.locked&&roomNeedsPassword&&!selectedDirectoryGone&&
        friendCodeState(form.elements.room.value).code===entry.code;
       form.elements.room.value=entry.code;removeInviteParam();
@@ -2108,19 +2334,20 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
     confirmListedSelection(true);
    applyRoomFilters();
    showLinkTarget(partial);
-   // Only a complete, accepted directory can invalidate an explicit list
-   // selection. Offline, maintenance and partial replies prove no absence.
-   if(!partial&&selectedDirectoryCode&&!selectedDirectoryGone&&
+   // A partial reply does not prove a room vanished. It can still
+   // report that its unique, valid card now has no seats or is running.
+   if(selectedDirectoryCode&&!selectedDirectoryGone&&
       friendCodeState(form.elements.room.value).code===selectedDirectoryCode){
-    const row=cardsByCode.get(selectedDirectoryCode)?.entry;
+    const card=cardsByCode.get(selectedDirectoryCode);
+    const row=card&&!card.unconfirmed?card.entry:null;
     const focused=document.activeElement;
-    if(!row){
+    if(!row&&!partial){
      const restoreFocus=focused===pw||focused===$('room-password-toggle')||focused===$('submit');
      selectedDirectoryGone=true;selectedDirectoryBlock='';roomNeedsPassword=false;
      pw.value='';pw.removeAttribute('aria-invalid');
      syncArenaOption();lobbyMessage(selectedRoomGoneMessage,false,false,true);
      if(restoreFocus&&!document.hidden)$('clear-friend-code')?.focus({preventScroll:true});
-    }else{
+    }else if(row){
      // A normal entry cannot silently turn into a reservation, even when
      // the current card advertises one. A new card selection is explicit.
      const next=roomOffersNextRound(row),previous=selectedDirectoryBlock;
@@ -2145,27 +2372,31 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
     !count?'Пока нет комнат в списке. При создании выбери «Открытая» или «С паролем», чтобы друзья увидели комнату.':
     manual==='button'?'Комнат в списке: '+count:'');
   }catch{
-   if(revision!==gateRevision)return;
+   if(revision!==gateRevision||visit!==lifecycleRevision||directoryParked)return;
    if(navigator.onLine===false)pauseDirectoryForNetwork();
    else if(!refreshAfterFetch&&directory.open&&!session){
-    disableUnconfirmedRoomCards();
-    say('Не удалось загрузить список. Нажми «Обновить список».');
+    markDirectoryUnavailable('Не удалось загрузить список. Нажми «Обновить список».');
    }
   }
   finally{
-   fetching=false;list.removeAttribute('aria-busy');
+   read.clear();directoryRead=null;fetching=false;list.removeAttribute('aria-busy');
    if(refreshAfterFetch){const next=refreshAfterFetch;refreshAfterFetch=null;void refreshDirectory(next==='auto'?false:next);}
   }
  }
- requestRoomDirectoryRefresh=()=>{
-  // A return to the lobby or a refused admission can make cached cards
-  // stale. Read only; the player's next admission stays explicit.
-  if(!directory.open||session||document.hidden||gateBlocked)return;
+ requestRoomDirectoryRefresh=({refused=false}={})=>{
+  if(session||gateBlocked)return;
+  // A refusal is newer than our card. The password form can outlive a
+  // collapsed list, so block both entry routes until a new GET confirms.
+  if(refused&&hasListedSelection()){
+   disableUnconfirmedRoomCards();
+   confirmListedSelection(navigator.onLine===false?'offline':'unconfirmed');
+  }
+  if(!directory.open||document.hidden)return;
   if(fetching){refreshAfterFetch??='auto';return;}
   void refreshDirectory();
  };
  directory.addEventListener('toggle',()=>{
-  if(!directory.open){clearLinkTarget();confirmListedSelection(false);return;}
+  if(!directory.open){retireDirectoryRead();clearLinkTarget();return;}
   disableUnconfirmedRoomCards();
   void refreshDirectory('open');
  });
@@ -2178,14 +2409,26 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   requestRoomDirectoryRefresh();
  });
  setInterval(()=>void refreshDirectory(),8000);
- document.addEventListener('visibilitychange',()=>{
-  if(!directory.open||session||gateBlocked)return;
-  // A mobile tab can resume with old cards and a fetch started before it
-  // was suspended. Keep the list and focus, but require a new confirmation.
+ function parkDirectory(){
+  if(directoryParked)return;
+  directoryParked=true;
+  // A stale GET must not hold up the first fresh list after foregrounding.
+  retireDirectoryRead();
+  if(session||gateBlocked||(!directory.open&&!hasListedSelection()))return;
+  // The pending password form can outlive a collapsed room list.
   disableUnconfirmedRoomCards();
-  if(selectedDirectoryCode&&!selectedDirectoryGone)confirmListedSelection(navigator.onLine===false?'offline':true);
-  if(!document.hidden)void refreshDirectory('open');
- });
+  if(hasListedSelection())confirmListedSelection(navigator.onLine===false?'offline':true);
+ }
+ function resumeDirectory(){
+  if(!directoryParked||directoryPageCached||document.hidden)return;
+  directoryParked=false;
+  if(!session&&!gateBlocked&&directory.open)void refreshDirectory('open');
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)parkDirectory();else resumeDirectory();});
+ // Back/forward cache may restore the page without a matching visibility
+ // pair. An earlier in-flight response is not proof of current admission.
+ addEventListener('pagehide',event=>{if(event.persisted){directoryPageCached=true;parkDirectory();}});
+ addEventListener('pageshow',event=>{if(event.persisted){directoryPageCached=false;resumeDirectory();}});
 }
 // Only one server event is accumulated, never the entire network read or
 // stream. A UTF-8 character may span reads and is decoded only at the end.
@@ -2244,19 +2487,28 @@ async function connect(s){
     const checkRoomButtons=restored||(awaitingNetworkSnapshot&&navigator.onLine!==false);
     watch.seen();online=true;retryCount=0;recoveringAt=null;markBrowserSnapshot(frame);
     if(checkRoomButtons){syncRoomActionButtons();paintLinkInterruption();}
-    if(restored){pose=null;state('В сети');}
+    if(restored){
+      pose=null;state('В сети');
+      // After a connection loss or page reload, do not overwrite the
+      // server's last accepted steering with a stale local mouse/key aim.
+      if(!frame.round||frame.round.phase==='active'){
+        const own=frame.players.find(player=>player.id===s.id);
+        if(own?.alive===true)angle=authoritativeAim(own,angle);
+      }
+    }
   };
   let pendingProof=null,postingProof=false;
   async function answerHeartbeat(){
     if(postingProof||!pendingProof||!current()||my.signal.aborted)return;
     const proof=pendingProof;pendingProof=null;postingProof=true;
+    const request=scopedRequestAbort(1400,my.signal);
     try{
       const answer=await fetch(endpoint(s,'heartbeat'),{method:'POST',
         headers:{...auth(s),'Content-Type':'application/json'},body:JSON.stringify({proof}),
-        signal:AbortSignal.any([my.signal,AbortSignal.timeout(1400)])});
+        signal:request.signal});
       await answer.arrayBuffer();
     }catch{/* The server closes streams that stop acknowledging. */}
-    finally{postingProof=false;if(pendingProof)void answerHeartbeat();}
+    finally{request.clear();postingProof=false;if(pendingProof)void answerHeartbeat();}
   }
   try{
     const r=await fetch(endpoint(s,'stream'),{headers:auth(s),signal:my.signal,cache:'no-store'});
@@ -2371,6 +2623,7 @@ const roundRu=Object.freeze({
  eliminated:'Ты выбыл. Можно досмотреть раунд.',
  finalCue:'Итоги раунда',
  modeQuick:'Быстрый матч · 1 на 1',
+ modeQuickBot:'Быстрый матч с ботом',
  modeTraining:'Тренировка',
  modeTimed:'На время',
  arenaIce:'Лёд',
@@ -2526,7 +2779,7 @@ if(readiness)readiness.onclick=async()=>{
  try{
   const response=await fetch(endpoint(seat,'ready'),{method:'POST',
    headers:{...auth(seat),'Content-Type':'application/json'},redirect:'error',
-   signal:AbortSignal.timeout(2400),body:JSON.stringify({round:number,ready})});
+   signal:requestTimeoutSignal(2400),body:JSON.stringify({round:number,ready})});
   if(readyFlight!==attempt||session!==seat)return;
   if(response.ok&&snapshot?.round?.number===number)
    readyPendingAck={seat,round:number,ready,until:performance.now()+2000};
@@ -2615,6 +2868,11 @@ function paintStartRosterNote(r){
  if(note.textContent!==text)note.textContent=text;
  if(note.hidden!==!text)note.hidden=!text;
 }
+function authoritativeAim(player,fallback){
+ if(Number.isFinite(player?.turn)&&Math.abs(player.turn)<=Math.PI)return player.turn;
+ const heading=player?.heading;
+ return Number.isFinite(heading)?Math.atan2(Math.sin(heading),Math.cos(heading)):fallback;
+}
 function paintRound(r,own){
  paintStartRosterNote(r);
  paintPracticeBest(r,snapshot?.arena);
@@ -2644,7 +2902,7 @@ function paintRound(r,own){
  const track=r.number+':'+r.phase;
  if(track!==paintedRound){
   paintedRound=track;
-  if(r.phase==='active'){pose=null;angle=Number.isFinite(own.heading)?own.heading:angle;sendControl();}
+  if(r.phase==='active'){pose=null;angle=authoritativeAim(own,angle);sendControl();}
   else {pose=null;clearGameInput();}
  }
  if(!online)return true;
@@ -2660,7 +2918,11 @@ function paintRound(r,own){
    overlay(paired?roundRu.quickPairing:roundRu.quickSearching(session.arena));
   }else overlay(launch?roundGoal(r):roundRu.waitingHost,false,launch?roundRu.start:'');
  }
- else if(r.phase==='countdown')overlay(missing?roundRu.countdownOffline:roundRu.countdown(secs));
+ else if(r.phase==='countdown'){
+  const withBot=session.quick===true&&!session.training&&!r.training&&
+    Array.isArray(snapshot.players)&&snapshot.players.some(p=>p?.id!==own.id&&p?.bot===true);
+  overlay(missing?roundRu.countdownOffline:withBot?'Соперник — бот · '+roundRu.countdown(secs):roundRu.countdown(secs));
+ }
  else if(r.phase==='settling')overlay(roundRu.saving,false,'',[],'','',false,true);
  else if(r.phase==='finished'){
   const player=r.ranking.find(p=>p.id===session.id);
@@ -2719,16 +2981,18 @@ function finalScoreMargin(r){
  if(!own||!leaders.length)return '';
  const best=leaders[0].score;
  if(rows.some(p=>p.rank===1?p.score!==best:p.score>=best))return '';
- if(own.rank!==1)return 'До равенства с лидером: '+(best-own.score)+' ед.';
- if(leaders.length>1)return 'У лидеров по '+best+' ед.';
+ const unit=snapshot?.rules==='v2'?' оч.':' ед.';
+ if(own.rank!==1)return 'До равенства с лидером: '+(best-own.score)+unit;
+ if(leaders.length>1)return 'У лидеров по '+best+unit;
  const runnerUp=Math.max(...rows.filter(p=>p.rank===2).map(p=>p.score));
  if(!Number.isFinite(runnerUp)||rows.some(p=>p.rank>2&&p.score>=runnerUp))return '';
- return 'Отрыв: '+(best-runnerUp)+' ед.';
+ return 'Отрыв: '+(best-runnerUp)+unit;
 }
 function roundResultContext(r){
  const training=r.training??session?.training,quick=session?.quick;
  const notQuick=quick===false||quick===undefined,notTraining=training===false||training===undefined;
- const mode=quick===true&&notTraining?roundRu.modeQuick:
+ const withBot=r.phase==='finished'&&Array.isArray(r.ranking)&&r.ranking.some(p=>p?.id!==session?.id&&p?.bot===true);
+ const mode=quick===true&&notTraining?(withBot?roundRu.modeQuickBot:roundRu.modeQuick):
   training===true&&notQuick?roundRu.modeTraining:notQuick&&notTraining&&session?.mode==='timed'?roundRu.modeTimed:'';
  const arena=snapshot?.arena??session?.arena;
  const place=arena==='ice'?roundRu.arenaIce:arena==='night'?roundRu.arenaNight:'';
@@ -2766,7 +3030,7 @@ function scoreboardRows(players,seatId,showPlace,queued,v2=false,endless=false){
  }
  return rows;
 }
-function liveMatchChase(players,own,queued){
+function liveMatchChase(players,own,queued,v2=false){
  if(!own?.alive||own.bot||!Number.isSafeInteger(own.score)||own.score<0||queued?.includes(own.id))return '';
  let next=Infinity,tied=false,count=0;
  for(const peer of players){
@@ -2779,7 +3043,7 @@ function liveMatchChase(players,own,queued){
  if(Number.isFinite(next)){
   // Matching a score only ties that place. To move ahead, show one more.
   const overtake=next-own.score+1;
-  return Number.isSafeInteger(overtake)?'До обгона: '+overtake+' ед.':'';
+  return Number.isSafeInteger(overtake)?'До обгона: '+overtake+(v2?' оч.':' ед.') : '';
  }
  // The live table only covers seats in this snapshot. Locked final
  // participants can outlive a disconnected seat.
@@ -2820,6 +3084,9 @@ function paintHud(){
   const score=$('score'),scoreText=waiting?'—':String(own.score);
   if(score.textContent!==scoreText)score.textContent=scoreText;
   const v2=snapshot.rules==='v2',endless=v2&&!snapshot.round,kills=$('gameplay-kills');
+  if(endless)observeEndlessBest(snapshot,session,own);
+  const unit=$('score-unit'),unitText=v2?'оч.':'еда';
+  if(unit&&unit.textContent!==unitText)unit.textContent=unitText;
   const killText=v2&&!waiting?gameplayKills(own).trim():'';
   if(kills){if(kills.hidden!==!killText)kills.hidden=!killText;if(kills.textContent!==killText)kills.textContent=killText;}
   const activeSkin=skinFor(own.skin),skinLabel=$('player-skin');
@@ -2828,7 +3095,12 @@ function paintHud(){
   if(skinLabel.textContent!==label)skinLabel.textContent=label;
   if(!paintRound(snapshot.round,own)&&online){
    paintGameplayBoost(own,!own.alive||deviceControlsUnavailable());
-   if(own.alive)overlay();else{clearGameInput();overlay(defeatLabel(own,snapshot.rules==='v2')||'Змейка выбыла',true);}
+   if(own.alive)overlay();else{
+    clearGameInput();
+    overlay(own.spawnPending===true?'Нет свободного места для появления. Попробуй ещё раз.':
+      defeatLabel(own,snapshot.rules==='v2')||'Змейка выбыла',true,'',[],'','',false,false,false,null,'',
+      endless?endlessDefeatStats(snapshot,session,own):null);
+   }
   }
   const active=snapshot.round?.phase==='active';
   const chasing=Boolean(active&&online&&!deviceControlsUnavailable()&&session.mode==='timed'&&
@@ -2840,7 +3112,7 @@ function paintHud(){
   // roster order on ties and recompute for score, seat or phase changes.
   if(!updateScoreboardContent(scores,snapshot.players,session.id,active,chasing,queued,v2,endless))return;
   const rows=scoreboardRows(snapshot.players,session.id,active,queued,v2,endless);
-  const chase=chasing?liveMatchChase(snapshot.players,own,queued):'';
+  const chase=chasing?liveMatchChase(snapshot.players,own,queued,v2):'';
   const key=JSON.stringify([rows,chase]);
   if(scores.dataset.rows!==key){
     scores.dataset.rows=key;
@@ -2901,8 +3173,8 @@ function drawOwn(p,now,dt,connected){
   }
   pose=null;return p;
 }
-function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTarget=null,watching=false){
-  if((!view.portrait&&!wide)||!show||!focus){minimapAnchor=0;return;}
+function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTarget=null,watching=false,endlessBonuses=null){
+  if((!view.portrait&&!wide&&!endlessBonuses)||!show||!focus){minimapAnchor=0;return;}
   const wideDesktop=wide&&!view.portrait;
   const w=wideDesktop?144:96,h=wideDesktop?w*worldH/worldW:64,inset=wideDesktop?14:11;
   const right=viewport.width-w-inset,left=inset,y=inset,bottom=y+h+(wide?20:0);
@@ -2923,7 +3195,9 @@ function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTa
   ctx.fillStyle='#0e1c25ec';ctx.fillRect(x,y,w,h);
   ctx.strokeStyle='#77939e';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
   ctx.strokeStyle='#a1f3bb';ctx.strokeRect(x+view.x/worldW*w,y+view.y/worldH*h,view.width/worldW*w,view.height/worldH*h);
-  const map=wide&&(drawTrainingMapPortals||drawTrainingMapPickups)?{x,y,w,h,worldW,worldH}:null;
+  const map=wide&&(drawTrainingMapPortals||drawTrainingMapPickups)||endlessBonuses?
+    {x,y,w,h,worldW,worldH}:null;
+  if(endlessBonuses?.length)drawEndlessMapPickups(ctx,map,endlessBonuses);
   if(gates&&map&&drawTrainingMapPortals)drawTrainingMapPortals(ctx,map,gates,portalArrival?.hop?.to??null);
   else if(gates)for(const gate of gates){
     const color=portalColor(gate.id);
@@ -3044,7 +3318,11 @@ function render(now){
         if(pickup.kind==='magnet')drawMagnetPickup(ctx,pickup,now,quiet,view);
         else drawGameplayPickup(ctx,pickup,view);
       }
-      if(ownDraw&&magnetLeft(own))drawMagnetAura(ctx,ownDraw,now,quiet);
+      if(connected&&own?.alive===true&&ownDraw&&(!snapshot.round||snapshot.round.phase==='active')){
+        if(magnetLeft(own))drawMagnetAura(ctx,ownDraw,now,quiet);
+        if(Number.isSafeInteger(own.speedMs)&&own.speedMs>0||Number.isSafeInteger(own.doubleMs)&&own.doubleMs>0)
+          visuals.drawGameplayPowerAura?.(ctx,ownDraw,own,now,quiet);
+      }
     }
     const effectView=view.portrait||wide||view.adaptive?view:null;
     drawImpacts(ctx,impacts,now,quiet||!connected,effectView);
@@ -3094,7 +3372,9 @@ function render(now){
     }
     if(front)drawSnakeFront(front,frontLabel,quiet);
     const watching=front?.watched===true;
-    minimap(view,watching?front:ownDraw,wide,watching||own?.alive===true,gates,magnet,shield,wideChallengeTarget,watching);
+    const endlessBonuses=canShowEndlessMap(snapshot,own,connected)?
+      (Array.isArray(snapshot.bonuses)?snapshot.bonuses:[]):null;
+    minimap(view,watching?front:ownDraw,wide,watching||own?.alive===true,gates,magnet,shield,wideChallengeTarget,watching,endlessBonuses);
   }
 }
 // Keep keyboard scrolling inside the clipped scoreboard, not the page.
@@ -3177,7 +3457,9 @@ canvas.addEventListener('pointermove',e=>{
  if(e.pointerId===trackedPointer&&primaryReleased(e)){
   trackedPointer=null;hideTouchAim();releaseGameCapture(canvas,e.pointerId);
  }
- if(e.pointerType==='mouse'||e.pointerId===trackedPointer)aim(e);
+ // Mouse hover still steers on desktop, but a second pointing device
+ // must not take over while a touch or pen is steering the arena.
+ if(e.pointerId===trackedPointer||(trackedPointer===null&&e.pointerType==='mouse'))aim(e);
 });
 canvas.addEventListener('pointerdown',e=>{if(!gameInputPageActive()||spectateView?.seat===session||!gameplayPress(e)||(trackedPointer!==null&&trackedPointer!==e.pointerId))return;trackedPointer=e.pointerId;canvas.setPointerCapture(e.pointerId);aim(e)});
 for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(e.pointerId===trackedPointer){trackedPointer=null;hideTouchAim();}});
@@ -3244,7 +3526,7 @@ async function openTrainingFromQuick(){
   // Do not fall back to general /leave on old servers, a paired seat, or
   // transport ambiguity. Only an explicit atomic waiting-cancel ack admits training.
   const response=await fetch(endpoint(seat,'leave-waiting'),{method:'POST',headers:auth(seat),
-   signal:AbortSignal.timeout(2500),redirect:'error'});
+   signal:requestTimeoutSignal(2500),redirect:'error'});
   const data=await response.json().catch(()=>null);
   if(quickTrainingFlight!==flight||session!==seat)return;
   if(!response.ok||response.status!==200||data?.ok!==true||data?.trainingReady!==true){
@@ -3277,7 +3559,7 @@ async function requeueFinishedQuick(seat){
  quickRematchFlight=flight;leave.disabled=true;
  try{
   const response=await fetch(endpoint(seat,'leave'),{method:'POST',headers:auth(seat),
-    signal:AbortSignal.timeout(2500),redirect:'error'});
+    signal:requestTimeoutSignal(2500),redirect:'error'});
   const data=response.headers.get('content-type')?.includes('application/json')
     ?await response.json().catch(()=>null):null;
   if(quickRematchFlight!==flight||session!==seat)return;
@@ -3336,6 +3618,16 @@ const roomActionTimeoutMs=6000;
 const startReplyUnknown='Нет ответа на запуск. Проверь состояние раунда перед повтором.';
 const respawnReplyUnknown='Нет ответа на возрождение. Проверь состояние змейки перед повтором.';
 const respawnRefused='Не удалось возродиться. Попробуй ещё раз.';
+const respawnNoSpace='Пока нет безопасного места. Подожди немного и попробуй снова.';
+const respawnTooSoon='Слишком быстро. Подожди секунду перед повтором.';
+const respawnAlreadyAlive='Змейка уже вернулась. Жду обновления арены.';
+const respawnNotices=new Set([respawnReplyUnknown,respawnRefused,respawnNoSpace,respawnTooSoon,respawnAlreadyAlive]);
+function respawnRefusal(status,error){
+ if(status===409&&error==='no_spawn')return respawnNoSpace;
+ if(status===429&&error==='respawn_rate')return respawnTooSoon;
+ if(status===409&&error==='already_alive')return respawnAlreadyAlive;
+ return respawnRefused;
+}
 function syncRoomActionButtons(){
  const connected=roomActionsConnected();
  for(const id of ['round-start','respawn']){
@@ -3361,7 +3653,7 @@ function noteRespawnSnapshot(own){
  const flight=roomActionFlights.get('respawn');
  // Once confirmed by a live snapshot, another collision is a separate event.
  if(own.alive&&flight&&flight.seat===session)flight.confirmed=true;
- if(own.alive&&online&&[respawnReplyUnknown,respawnRefused].includes($('status').textContent))state('В сети');
+ if(own.alive&&online&&respawnNotices.has($('status').textContent))state('В сети');
 }
 function reportRoomAction(flight,message){
  flight.cue=message;state(message);
@@ -3399,7 +3691,7 @@ $('round-start').onclick=async()=>{
   const guarded=ordinary&&(roundBefore?.phase==='waiting'||roundBefore?.phase==='finished')&&
     typeof roster==='string'&&/^[a-f0-9]{24}$/.test(roster);
   const headers={...auth(current),...(ordinary?admissionProtocol:{}),...(guarded?{'X-Snake-Start-Roster':roster}:{})};
-  const r=await fetch(endpoint(current,'start-round'),{method:'POST',headers,signal:AbortSignal.timeout(roomActionTimeoutMs),redirect:'error'});
+  const r=await fetch(endpoint(current,'start-round'),{method:'POST',headers,signal:requestTimeoutSignal(roomActionTimeoutMs),redirect:'error'});
   const data=await r.json();
   if(!relevant())return;
   if(r.status===409&&data?.error==='client_upgrade_required'){
@@ -3423,15 +3715,16 @@ $('respawn').onclick=async()=>{
  const flight=beginRoomAction('respawn');if(!flight)return;
  try{
   const r=await fetch(endpoint(flight.seat,'respawn'),{method:'POST',headers:auth(flight.seat),
-    signal:AbortSignal.timeout(roomActionTimeoutMs),redirect:'error'});
+    signal:requestTimeoutSignal(roomActionTimeoutMs),redirect:'error'});
   if(!ownsRoomAction(flight))return;
-  const data=r.ok?await r.json():null;
+  const data=r.ok?await r.json():r.headers.get('content-type')?.includes('application/json')
+   ?await r.json().catch(()=>null):null;
   if(!ownsRoomAction(flight))return;
   if(!r.ok){
-   if(!flight.confirmed)reportRoomAction(flight,respawnRefused);
+   if(!flight.confirmed&&roomActionsConnected())reportRoomAction(flight,respawnRefusal(r.status,data?.error));
   }else{
    if(data?.ok!==true)throw Error('unconfirmed_respawn');
-   if(roomActionsConnected()&&[respawnReplyUnknown,respawnRefused].includes($('status').textContent))state('В сети');
+   if(roomActionsConnected()&&respawnNotices.has($('status').textContent))state('В сети');
    if(!flight.confirmed){pose=null;angle=0;clearGameInput();sendControl();}
   }
  }catch{
@@ -3448,13 +3741,13 @@ async function exitRoom(){
    // the server treats it as an ordinary disconnect. Don't stay on the
    // old stream while the leave response travels back.
    void fetch(endpoint(exiting,'leave'),{method:'POST',headers:auth(exiting),
-    signal:AbortSignal.timeout(2500),redirect:'error'}).catch(()=>{});
+    signal:requestTimeoutSignal(2500),redirect:'error'}).catch(()=>{});
    returnToLobby();
    return;
  }
  if(exiting.quick)try{
    const r=await fetch(endpoint(exiting,'leave'),{method:'POST',headers:auth(exiting),
-    signal:AbortSignal.timeout(2500),redirect:'error'});
+    signal:requestTimeoutSignal(2500),redirect:'error'});
    if(session!==exiting)return;
    if(r.ok){
     if((await r.json())?.ok!==true)throw Error('leave_unconfirmed');

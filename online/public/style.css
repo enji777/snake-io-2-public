@@ -281,7 +281,8 @@ input,select{min-width:0;background:#0d1d21;color:#eff8f5}
 @media (orientation:landscape) and (max-width:640px) and (max-height:500px) and (pointer:coarse){
   /* Keep the two 44px-tall actions together in the narrow side column.
      A second row here can push boost below the home-indicator inset. */
-  #game .game-top :is(#share,#native-share,#leave){padding-inline:4px}
+  #game .game-top :is(#share,#native-share,#leave){padding-inline:4px;max-inline-size:100%;overflow-wrap:anywhere;white-space:normal}
+  #game .foot #boost{max-inline-size:106px;white-space:normal;overflow-wrap:anywhere}
   #game .foot .training-lesson{grid-template-columns:minmax(0,1fr)}
   #game .foot #training-lesson-close{justify-self:start}
 }
@@ -368,7 +369,7 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
 #body-shield-hud[data-state=charged]{background:#35244d;border-color:#f3d9ff}
 #body-shield-hud[data-state=broken]{color:#ffe0d5;background:#402b3c;border-color:#ffb49a}
 #portal-jump-hud{color:#fff1cd;background:#382d52;border-color:#ffc6ed}
-#wide-minimap-help{display:block;margin-top:4px;color:#c1ddd2}
+#wide-minimap-help,#endless-minimap-help:not([hidden]){display:block;margin-top:4px;color:#c1ddd2}
 
 #training-edge-warning{color:#fff2d4;background:#392614;border-color:#ffca75}
 .arena:has(#training-edge-warning:not([hidden]))::after {
@@ -431,7 +432,10 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
     /* Short phones need extra room above the system gesture strip.
        With no system insets, this keeps the original 200px minimum. */
     --compact-board-min:max(152px,calc(200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    height:clamp(var(--compact-board-min),calc(100svh - 280px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),390px);
+    /* Leave more room for labels and controls when the user enlarges text.
+       At stock text size the board retains the existing reservation. */
+    --compact-interface-space:max(280px,11rem);
+    height:clamp(var(--compact-board-min),calc(100svh - var(--compact-interface-space) - env(safe-area-inset-top) - env(safe-area-inset-bottom)),390px);
   }
   #game .game-top{margin-top:0}
 }
@@ -506,7 +510,7 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
 
 .room-filter-field{display:grid;gap:4px;min-width:0}
 .room-filter-field :is(input,select){width:100%;min-width:0;min-height:44px}
-#room-filter-reset{justify-self:start;min-height:44px}
+:is(#room-filter-reset,#room-filter-show-locked){justify-self:start;min-height:44px;max-width:100%;white-space:normal}
 #room-filter-status{grid-column:1/-1;margin:0}
 #room-filter-status:empty{display:none}
 
@@ -531,12 +535,15 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
 @media (orientation:portrait) and (max-width:500px) and (pointer:coarse),
        (orientation:landscape) and (max-width:1024px) and (max-height:500px) and (pointer:coarse){
   #game .game-top .code:has(> #room-display-name:not([hidden])){
-    display:grid;grid-template-columns:max-content max-content minmax(0,1fr);
-    /* Reserve a heading row so the name can't collapse to zero beside
-       Share and Exit. The title still truncates to one line. */
+    display:grid;grid-template-columns:minmax(0,1fr) max-content;
+    /* The code stays readable beside the caption; the name has a whole
+       row so it cannot shrink to zero when text grows in landscape. */
     flex:1 0 100%;column-gap:.3em;min-width:0;
   }
-  #game .game-top .code:has(> #room-display-name:not([hidden])) > small{grid-column:1/-1}
+  #game .game-top .code:has(> #room-display-name:not([hidden])) > :is(#room-display-name,small){grid-column:1/-1}
+  #game .game-top .code:has(> #room-display-name:not([hidden])) > #room-caption{
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+  }
   #game #room-display-name{
     min-width:0;margin-inline-start:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
@@ -664,6 +671,24 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
  clip-path:inset(50%);white-space:nowrap;
 }
-#gameplay-powers{color:#d9f9ff;border-color:#94dcff;}
+.gameplay-power-deck{position:absolute;inset:auto 10px 10px 10px;display:flex;flex-wrap:wrap;gap:4px;
+ color:#f3fbff;font-size:clamp(.72rem,2.4vw,.84rem);font-weight:750;line-height:1.15;pointer-events:none}
+.gameplay-power-deck[hidden],.gameplay-power-badge[hidden]{display:none}
+.gameplay-power-badge{display:inline-flex;align-items:center;gap:.32em;max-width:100%;padding:4px 7px;
+ background:#10212ef2;border:1px solid currentColor;border-radius:6px;overflow-wrap:anywhere}
+.gameplay-power-badge[data-power=magnet]{color:#a7efff}
+.gameplay-power-badge[data-power=speed]{color:#ffde82}
+.gameplay-power-badge[data-power=double]{color:#b8f9c5}
+.gameplay-power-icon{flex:none;font-variant-emoji:text}
 #gameplay-kills{font-weight:750;color:#ffe9a8;white-space:nowrap;}
 #gameplay-kills:not([hidden]){display:inline-block;}
+
+.room-listing-preview{grid-column:1/-1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.room-listing-preview[hidden],.room-listing-preview [hidden]{display:none}
+.room-listing-preview .mode-note{margin:0;overflow-wrap:anywhere}
+.room-listing-preview button{min-width:0;white-space:normal}
+
+#endless-recap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin:0;padding:7px 8px;border:1px solid #41626b;border-radius:8px;background:#102733;color:#e3f6f7;font-size:.8rem}
+#endless-recap>div{display:grid;min-width:0;gap:2px;align-content:space-between}
+#endless-recap>div:last-child{grid-column:1/-1;grid-template-columns:1fr auto;align-items:center;text-align:left;border-top:1px solid #41626b;padding-top:4px}
+#endless-recap dt{color:#c3dfdf;overflow-wrap:anywhere}#endless-recap dd{margin:0;color:#e0ffd8;font-weight:800;font-variant-numeric:tabular-nums}

@@ -1,3 +1,4 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -25,7 +26,7 @@ function rig({omit=[]}={}){
   clearTimeout(id){timers.delete(id);},
   focusArena(){document.activeElement='arena';},
   endpoint:(s,path)=>'/room/'+s.room+'/'+path,auth:()=>({Authorization:'test own seat'}),
-  AbortSignal,
+  AbortSignal,requestTimeoutSignal,
   fetch:(url,options)=>{calls.push({url,options});return new Promise((resolve,reject)=>{resolver=resolve;rejecter=reject;});},
   state:s=>statuses.push(s),
   returnToLobby(message){lobby.push(message);scope.session=null;},

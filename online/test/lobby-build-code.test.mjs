@@ -15,3 +15,15 @@ test('build code is stable, includes rendered help, and distinguishes game shell
  assert.match(normal,/^[a-f0-9]{12}$/);assert.match(testCode,/^[a-f0-9]{12}$/);
  assert.equal(new Set([first,normal,testCode]).size,3);
 });
+
+test('rendered play help matches enabled Endless markers and real Quick bot delay',()=>{
+ const stock=makeGamePage({quickBotFillMs:0}).toString();
+ const beta=makeGamePage({temporaryAccounts:true,publicBeta:true,gameplayV2:true,quickBotFillMs:15000}).toString();
+ assert.match(stock,/<dt>Свободная арена<\/dt>/);assert.doesNotMatch(stock,/На мини-карте: магнит/);
+ assert.doesNotMatch(stock,/может добавиться бот/);
+ assert.match(beta,/<dt>Бесконечная арена<\/dt>/);
+ assert.match(beta,/На мини-карте: магнит, ⚡ ускорение и ×2 двойная еда/);
+ assert.match(beta,/Если соперника нет 15 с, может добавиться бот с пометкой/);
+ const early=makeGamePage({quickBotFillMs:950}).toString();
+ assert.match(early,/Если соперника нет 0,95 с, может добавиться бот/);
+});

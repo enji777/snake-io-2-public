@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 // The browser serves both modules at /. Keep the complete shell module and only
-// resolve its browser-relative skin import for this Node test environment.
+// resolve its browser-relative imports for this Node test environment.
 const source=await readFile(new URL('../unified/shell.js',import.meta.url),'utf8');
 const skinURL=new URL('../online/public/skins.js',import.meta.url).href;
 assert.equal(source.split("from './skins.js'").length,2);
+const recoveryURL=new URL('../online/public/recovery.js',import.meta.url).href;
+assert.equal(source.split("from './recovery.js'").length,2);
 const {makeProfileReader,mountShell}=await import('data:text/javascript;base64,'+
- Buffer.from(source.replace("from './skins.js'",`from '${skinURL}'`)).toString('base64'));
+ Buffer.from(source.replace("from './skins.js'",`from '${skinURL}'`).replace("from './recovery.js'",`from '${recoveryURL}'`)).toString('base64'));
 const idle=()=>new Promise(resolve=>setImmediate(resolve));
 const response=(status,user)=>({status,ok:status<400,json:async()=>user});
 const deferred=()=>{

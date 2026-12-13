@@ -1,4 +1,6 @@
 import {skinFor} from './skins.js';
+import * as recovery from './recovery.js';
+const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeout(ms));
 
 // Request versions prevent an old guest/profile read from undoing a later login/logout.
 export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
@@ -6,7 +8,7 @@ export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
   return async function refresh(){
     const request=++version;
     try{
-      const response=await fetch('/api/account/me',{cache:'no-store',signal:AbortSignal.timeout(6000),
+      const response=await fetch('/api/account/me',{cache:'no-store',signal:requestTimeoutSignal(6000),
         ...(usePublicNames?{headers:{'X-Snake-Profile-Display-Name':'1'}}:{})});
       if(response.status===401){
         if(request!==version)return;
