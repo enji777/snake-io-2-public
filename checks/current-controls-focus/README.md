@@ -7,6 +7,12 @@ may exist even when its executable is missing.
     CHROMIUM=/absolute/path/to/chromium PYTHONDONTWRITEBYTECODE=1 \
       timeout --signal=TERM --kill-after=10s 65s python3 checks/current-controls-focus/run.py
 
+Use `--scope lobby` or `--scope mobile` for an explicitly partial
+run when the headless environment cannot produce real window blur. Neither
+partial scenario establishes the desktop blur claim; the default still
+requires it. The mobile fixture marks the visitor ready via the visible
+lobby control before the host starts a timed round.
+
 The isolated fixture uses the candidate's unmodified unified application over
 an ephemeral numeric loopback listener with in-memory SQLite. All browser
 requests to other origins are blocked. The runner compares served client and
@@ -16,7 +22,7 @@ for proof; it does not dispatch any event or alter game inputs, timing, or
 scoring. Playwright/CDP drives real browser input. The test only uses synthetic
 guests, no PostgreSQL or payout.
 
-- Desktop 1280: 11 lobby keyboard stops, visible focus, and Escape from
+- Desktop 1280: 23 lobby keyboard stops, visible focus, and Escape from
   profile returning focus to its opener. In an ordinary sandbox, Space
   presses/release, and releasing primary mouse while the auxiliary button
   remains down, are verified against actual accepted HTTP inputs and
@@ -451,3 +457,93 @@ the next round keeps the password without silently admitting the player.
 Trusted tap or Enter shows and hides
 the draft; the password is masked again on page hide and before admission,
 and toggles send no writes. Wrong and correct attempts get real responses.
+
+`public-short-lobby.py` also covers touch landscape 568×320 and 844×390
+in Chromium and WPE WebKit: both arena themes keep the account warning,
+arena switch, Quick and Rooms in the first viewport with 44 px controls.
+Tapping Rooms makes a directory read, not a game admission. Tall portrait
+retains the artwork. This is local browser geometry, not a physical phone.
+
+`landscape-room-entry.py` opens an actual named public room with one
+localhost player, then enters it from the visible directory with a second
+player using touch at 568×320 in Chromium and 844×390 in WebKit. A direct
+opening scrolls the summary only when the list would start below the fold;
+programmatic opening does not move the page. No scroll or code entry is
+needed between the trusted tap on Rooms and the tap on the room card.
+
+### Room access confirmation in a short viewport
+
+Run `open-room-visibility-focus.py` with `CHROMIUM` and `QA_WEBKIT` set.
+From the real public beta app on loopback, a touch tap on the open-access
+shortcut preserves the room title and sends no room admission. The select
+keeps focus and is fully visible at 320×250, 568×320 and 844×390 CSS pixels.
+The 320×250 case reproduces the offscreen select on the unchanged build.
+It approximates a short viewport but does not emulate an OS keyboard.
+
+### Keyboard focus when the first open room appears
+
+Run `fresh-room-replaces-empty-focus.py` with `CHROMIUM` and `QA_WEBKIT` set.
+In the real public beta app on loopback, a second browser creates an open
+room while the first has focused the empty-list shortcut at 320×250 CSS px.
+A regular catalogue refresh moves focus to the visible filters, not offscreen
+or to a join button. Pressing Enter opens filters and sends no room admission.
+
+### Static boost marker with reduced effects
+
+Run `quiet-boost-raster.py` with `CHROMIUM`, `QA_WEBKIT` and
+`ORIGINAL_VISUAL` (the unchanged baseline `online/public/visual.js`).
+It compares actual Canvas pixels for both arenas, four directions and
+own/remote heads. The small cue is behind the head only during boost.
+Quiet idle and the normal wake stay pixel-identical. This is a render
+comparison, not a physical refresh-rate or live match measurement.
+
+### Boost cue clearance around the minimap
+
+Run `boost-map-clearance.py` with `CHROMIUM`, `QA_WEBKIT` and
+`ORIGINAL_CLIENT` (the unchanged baseline `online/public/client.js`).
+The paired browser raster places the real short marker or ordinary wake
+under the default portrait minimap corner. The revised minimap moves to
+the safe corner, preserves those pixels, and does not move when idle.
+No game input, server state, or actual screen refresh is measured.
+
+### Keyboard focus on boost exhaustion
+
+Run `boost-exhausted-focus.py` with `CHROMIUM` and `QA_WEBKIT` set.
+The loopback fixture inserts a single pellet while retaining ordinary
+collection, boost spending and server-confirmed input. Holding Enter on
+the boost button spends it, disables the boost button and returns focus to
+the board. The next ArrowUp still produces a confirmed nonboost turn.
+
+### Public leaderboard range and retry position
+
+Run `leaderboard-period-scope.py` and `leaderboard-retry-viewport.py`
+with `CHROMIUM` and `QA_WEBKIT` set. The first loads the real public
+beta entry point on loopback and checks the named table's actual range
+and arena on selection, URL reload, and browser back at phone widths.
+The second introduces a temporary read failure with a full synthetic board
+and verifies the rows remain while retry returns focus to a visible filter.
+Both are read-only and use no real player data.
+
+### Progress read after a suspended tab
+
+Run `progress-read-park.py` with `CHROMIUM` and `QA_WEBKIT` set.
+A disposable public-beta account opens progress. The test holds a prior
+progress read during a simulated hidden/visible cycle. On the next return
+a fresh read restores the same balance and unsaved name draft without
+waiting or sending any write. The late synthetic reply cannot change them.
+
+### Temporary account notice in a tall phone match
+
+Run `tall-phone-arena-notice.py` with `CHROMIUM` and `QA_WEBKIT` set.
+The full reset disclosure appears in the real public-beta lobby before
+admission and after leaving. The 390×844 room and active round keep a
+single-line reminder with the same height. Physical phones are not tested.
+
+### Tall portrait public-beta arena sizing
+
+Run `tall-phone-board-room.py` with `CHROMIUM` and `QA_WEBKIT` set.
+The real public beta on loopback starts from the scrolled room editor.
+The 390×844 and 430×932 viewports gain 16 CSS px for the board without
+pushing the 56px boost target out of view. Narrow/shorter portrait keeps
+the old board size, and the 390×844 check starts an actual timed round.
+No physical-device or higher-FPS claim.

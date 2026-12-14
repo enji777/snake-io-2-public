@@ -11,13 +11,18 @@ const state=filtersFromUrl();
 const groups=Object.fromEntries(Object.keys(defaults).map(key=>[key,document.getElementById(key)]));
 const rows=document.getElementById('rows');
 const status=document.getElementById('status');
+const boardScope=document.getElementById('board-scope');
+const periodLabel={day:'Последние 24 часа',week:'Последние 7 дней',all:'Всё время'};
+const arenaLabel={'':'Все арены',night:'Ночной биом',ice:'Лёд'};
 const retry=document.getElementById('leaderboard-retry');
 const boardFreshMs=15000;
-let pending=null,lastFilter=null,updatedAt=null;
+let pending=null,lastFilter=null,updatedAt=null,renderedKey=null,renderedContent=null;
 function paintFilters(){
   for(const [key,group] of Object.entries(groups))
     for(const button of group.querySelectorAll('button[data-value]'))
       button.setAttribute('aria-pressed',String(button.dataset.value===state[key]));
+  const scope=periodLabel[state.period]+' · '+arenaLabel[state.arena];
+  if(boardScope&&boardScope.textContent!==scope)boardScope.textContent=scope;
 }
 function rememberFilters(){
   const url=new URL(location.href);
@@ -29,10 +34,25 @@ function rememberFilters(){
   try{if(url.href!==location.href)history.pushState(null,'',url);}catch{}
 }
 function selectedFilter(key){return groups[key].querySelector('button[aria-pressed="true"]');}
-const validRows=data=>Array.isArray(data?.rows)&&data.rows.length<=20&&data.rows.every(row=>
-  row&&typeof row.name==='string'&&row.name.trim()&&
-  Number.isSafeInteger(row.place)&&row.place>0&&
-  ['wins','best','matches'].every(key=>Number.isSafeInteger(row[key])&&row[key]>=0));
+function revealRetryFilter(){
+  if(!lastFilter||document.hidden)return;
+  lastFilter.focus({preventScroll:true});
+  // On a full board the retry is near the bottom, far from the filters.
+  // Reveal the chosen filter only when replacing the user's focused retry.
+  const box=lastFilter.getBoundingClientRect(),viewport=window.visualViewport;
+  const top=viewport?.offsetTop??0,bottom=top+(viewport?.height??window.innerHeight);
+  if(box.top<top||box.bottom>bottom)lastFilter.scrollIntoView({block:'center',behavior:'instant'});
+}
+function validBoard(data,query){
+  // Current servers echo the selected filters. Never adopt rows from an
+  // intermediary that returns a different board with a successful status.
+  if(!Array.isArray(data?.rows)||data.rows.length>20||
+     ('period' in data&&data.period!==query.get('period'))||
+     ('arena' in data&&data.arena!==query.get('arena')))return false;
+  return data.rows.every((row,index)=>row&&typeof row.name==='string'&&row.name.trim()&&
+    row.place===index+1&&['wins','best','matches'].every(key=>Number.isSafeInteger(row[key])&&row[key]>=0)&&
+    row.wins<=row.matches);
+}
 
 function cell(text,className){
   const td=document.createElement('td');
@@ -42,13 +62,20 @@ function cell(text,className){
 }
 
 function render(data){
-  rows.replaceChildren();
+  // Identical refreshes should leave the current reading position intact.
+  // Only rank and other displayed fields determine whether rows changed.
+  const signature=JSON.stringify(data.rows.map(row=>[row.place,row.name,row.wins,row.best,row.matches]));
   if(!data.rows.length){
+    if(rows.childElementCount)rows.replaceChildren();
+    renderedContent=signature;
     status.hidden=false;
     status.textContent='Для этого периода и арены пока нет результатов. В игре войди через «Войти / профиль», затем создай комнату «На время · 60 секунд» или присоединись к такой комнате.';
     return;
   }
   status.hidden=true;
+  if(renderedContent===signature)return;
+  renderedContent=signature;
+  rows.replaceChildren();
   for(const row of data.rows){
     const tr=document.createElement('tr');
     if(row.place===1)tr.className='top1';
@@ -62,31 +89,36 @@ async function load(retrying=false){
   const controller=new AbortController();
   pending=controller;updatedAt=null;
   const timer=setTimeout(()=>controller.abort(),5000);
-  rows.replaceChildren();
+  const query=new URLSearchParams({period:state.period});
+  if(state.arena)query.set('arena',state.arena);
+  const key=query.toString();
+  // A transient error on tab return must not replace good rows with a
+  // blank board. Never retain rows when the selected filters differ.
+  const keepRows=renderedKey===key&&rows.childElementCount>0;
+  if(!keepRows){rows.replaceChildren();renderedKey=null;renderedContent=null;}
   rows.setAttribute('aria-busy','true');
-  status.hidden=false;status.textContent='Загружаем…';
+  status.hidden=false;status.textContent=keepRows?'Обновляем таблицу…':'Загружаем…';
   if(retry){
     retry.hidden=!retrying;
     retry.setAttribute('aria-disabled','true');
   }
-  const query=new URLSearchParams({period:state.period});
-  if(state.arena)query.set('arena',state.arena);
   try{
-    const response=await fetch('/api/account/leaderboard?'+query,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+    const response=await fetch('/api/account/leaderboard?'+key,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
     if(!response.ok)throw new Error('board_unavailable');
     const data=await response.json();
     if(controller!==pending)return;
-    if(controller.signal.aborted||!validRows(data))throw new Error('board_unconfirmed');
-    render(data);updatedAt=Date.now();
+    if(controller.signal.aborted||!validBoard(data,query))throw new Error('board_unconfirmed');
+    render(data);renderedKey=key;updatedAt=Date.now();
     if(retry){
       const restoreFocus=document.activeElement===retry;
       retry.hidden=true;
-      if(restoreFocus&&!document.hidden)lastFilter?.focus({preventScroll:true});
+      if(restoreFocus)revealRetryFilter();
     }
   }catch{
     if(controller!==pending)return;
     status.hidden=false;
-    status.textContent=controller.signal.aborted?'Сервер долго не отвечает. Повтори загрузку.':
+    status.textContent=keepRows?'Не удалось обновить таблицу. Показаны последние загруженные результаты.':
+      controller.signal.aborted?'Сервер долго не отвечает. Повтори загрузку.':
       'Не удалось загрузить таблицу. Попробуй ещё раз.';
     if(retry)retry.hidden=false;
   }finally{
@@ -117,7 +149,7 @@ function restoreFilters(){
   const retryFocused=retry&&document.activeElement===retry;
   Object.assign(state,next);paintFilters();
   lastFilter=selectedFilter(changed);
-  if(retryFocused&&!document.hidden)lastFilter?.focus({preventScroll:true});
+  if(retryFocused)revealRetryFilter();
   void load();
 }
 addEventListener('popstate',restoreFilters);
@@ -129,7 +161,25 @@ function refreshReturnedBoard(){
   // board). Revalidate once, not on short switches or while a read is live.
   if(age<0||age>=boardFreshMs)void load(retry===document.activeElement);
 }
+addEventListener('online',()=>{
+  if(!document.hidden&&!pending&&retry&&!retry.hidden)void load(true);
+});
+function retireBoardRead(){
+  if(!pending)return;
+  // A suspended request must not block a fresh foreground read or repaint
+  // the board after it resumes. Keep the last confirmed rows if they match.
+  const retired=pending;
+  pending=null;
+  updatedAt=null;
+  retired.abort();
+  rows.removeAttribute('aria-busy');
+  retry?.removeAttribute('aria-disabled');
+}
+addEventListener('pagehide',retireBoardRead);
 addEventListener('pageshow',event=>{if(event.persisted)refreshReturnedBoard();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReturnedBoard();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)retireBoardRead();
+  else refreshReturnedBoard();
+});
 paintFilters();lastFilter=selectedFilter('period');
 void load();

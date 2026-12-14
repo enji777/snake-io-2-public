@@ -8,6 +8,16 @@
 #shell-account-button{font-size:.8rem;min-height:44px;background:#1a3333;border-color:#41655b}
 .shell-status:empty{display:none}.shell-status{font-size:.78rem;color:#ffd287;margin:5px 0 0}
 .shell-reward-note{font-size:.8rem;line-height:1.5;color:#bed3c9;margin:14px 0}
+.temporary-accounts-match{display:none}
+/* Keep the full warning before admission. In a tall phone match, keep a
+   clear one-line reminder without taking the height of the lobby notice. */
+@media (orientation:portrait) and (max-width:500px) and (min-height:701px) and (pointer:coarse){
+  main:has(>#game:not([hidden]))>#temporary-accounts:has(.temporary-accounts-match){
+    margin:0 0 5px;line-height:1.35;
+  }
+  main:has(>#game:not([hidden]))>#temporary-accounts .temporary-accounts-full{display:none}
+  main:has(>#game:not([hidden]))>#temporary-accounts .temporary-accounts-match{display:inline}
+}
 .shell-classic-choice{display:grid;gap:6px;border-top:1px solid #34514d;margin:15px 0 0;padding-top:14px}
 .shell-classic-choice button{width:100%;background:#142c2e;border-color:#42645e;font-size:.86rem;white-space:normal}
 .shell-classic-choice small{font-size:.73rem;color:#a8c0b9;text-align:center}
@@ -70,3 +80,12 @@ main:has(>#lobby:not([hidden]))>header #shell-account-button{font-size:0;min-wid
 main:has(>#lobby:not([hidden]))>header #shell-account-button::before{content:'◉ ' attr(data-arcade-label);display:block;
   font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 main:has(>#lobby:not([hidden]))>header #shell-balance{max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+
+/* Spend part of the one-line notice's saved height on a larger board.
+   Keep the prior safe-area reservation if the device needs it. */
+@media (orientation:portrait) and (min-width:360px) and (max-width:500px) and (min-height:820px) and (pointer:coarse){
+  main:has(>#temporary-accounts .temporary-accounts-match) #game .arena canvas{
+    height:clamp(300px,calc(59vh - 8px),570px);
+    height:clamp(300px,calc(59svh - max(8px,env(safe-area-inset-top) + env(safe-area-inset-bottom))),570px);
+  }
+}

@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 
 const game=new URL('../../online/game.mjs',import.meta.url).href;
-const sha='6f9de4861fe725cea6b1f911add3e7bfe087ad5ab0dbca8024271f10f569d123';
+const sha='9ca63ab05eb2fa4f239c60333410ce3f15a8f8c37e75770158b39b0c9c981081';
 const anchor='    const turning=steer(p.heading,p.spin,p.turn,dt,room.arena);';
 let applied=false;
 registerHooks({load(url,ctx,next){
@@ -15,7 +15,7 @@ registerHooks({load(url,ctx,next){
  applied=true;
  // Choose a fixed path for the first human for this scenario only. The actual
  // simulation still advances the snake, collides, and serializes the result.
- const newSpawn=`    if(!p.bot&&room.round?.phase==='active'&&room.tick===room.round.activeAt+7){
+ const newSpawn=`    if(p.nick==='EdgeFixture'&&(room.round?room.round.phase==='active'&&room.tick===room.round.activeAt+7:room.tick===7)){
       p.x=world.width-205;p.y=world.height/2;p.heading=p.turn=p.spin=0;p.travel=0;
       p.body=Array.from({length:12},(_,i)=>({x:p.x-6*i,y:p.y}));
     }

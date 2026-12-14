@@ -63,12 +63,25 @@ test('transient failures preserve the last profile and obsolete failures do not 
  await refresh();assert.equal(visible,user);assert.equal(warnings,2);
 });
 
+test('an intermediary 401 does not look like a confirmed guest or closed gate',async()=>{
+ const painted=[],errors=[];
+ const user={name:'Still_Signed_In',balance:45};
+ const replies=[response(200,user),response(401,null),response(401,{error:'proxy_auth'}),
+  {status:401,ok:false,json:async()=>{throw new SyntaxError('not JSON');}},
+  response(401,{error:'staging_access_required'}),response(401,{error:'login_required'})];
+ const refresh=makeProfileReader({fetch:async()=>replies.shift(),paint:user=>painted.push(user),
+  failed:error=>errors.push(error.message)});
+ while(replies.length)await refresh();
+ assert.deepEqual(painted,[user,null]);
+ assert.deepEqual(errors,['profile_unconfirmed','profile_unconfirmed','profile_unconfirmed','staging_access_required']);
+});
+
 test('partial profile success preserves identity until a complete summary or explicit logout',async()=>{
  const good={name:'Stable_Pilot',balance:100,equipped:'mint'},recovered={...good,balance:110};
  const body=[good,{},null,{name:' ',balance:55},{name:'Stable_Pilot',balance:'55'},
   {name:'Stable_Pilot',balance:-1},recovered];
  const painted=[],errors=[];
- const refresh=makeProfileReader({fetch:async()=>body.length?response(200,body.shift()):response(401,{}),
+ const refresh=makeProfileReader({fetch:async()=>body.length?response(200,body.shift()):response(401,{error:'login_required'}),
   paint:user=>painted.push(user),failed:error=>errors.push(error.message)});
  while(body.length)await refresh();
  await refresh();
@@ -111,7 +124,7 @@ function shell(t,{user=null,nick='',withFinalReward=false}={}){
  const document=new EventTarget();document.visibilityState='visible';
  document.body={classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name);}}};
  document.getElementById=$;
- for(const id of ['shell-account-button','lobby-capacity-classic',...(withFinalReward?optional.slice(0,2):[])])$(id).focus=()=>{document.activeElement=$(id);};
+ for(const id of ['shell-account-button','lobby-capacity-classic','round-results',...(withFinalReward?optional.slice(0,2):[])])$(id).focus=()=>{document.activeElement=$(id);};
  const closers=['shell-profile','shell-classic'].map(id=>{const el=new Element();el.dataset.shellClose=id;return el;});
  document.querySelectorAll=selector=>{assert.equal(selector,'[data-shell-close]');return closers;};
  const window=new EventTarget();window.location={origin:'http://snake.local'};
@@ -451,4 +464,99 @@ test('the visible training fallback opens Classic lazily and returns focus',asyn
  assert.equal(x.state.calls,profileCalls);
  x.game({lobby:false});fallback.click();
  assert.equal(dialog.open,false);
+});
+
+test('the lobby recovers on connectivity return after the guest retry is exhausted',async t=>{
+ const x=shell(t);await idle();
+ for(const trigger of [()=>x.window.dispatchEvent(new Event('focus')),x.timers[0]]){
+  x.state.nextError=Error('offline');trigger();await idle();
+ }
+ const calls=x.state.calls;
+ x.state.user={name:'Recovered_Pilot',balance:42};
+ x.document.visibilityState='hidden';
+ x.window.dispatchEvent(new Event('online'));await idle();
+ assert.equal(x.state.calls,calls);
+ x.document.visibilityState='visible';
+ x.game({lobby:false,finished:false});
+ x.window.dispatchEvent(new Event('online'));await idle();
+ assert.equal(x.state.calls,calls);
+ x.game({lobby:true,finished:false});await idle();
+ assert.equal(x.$('shell-balance').textContent,'42 монет');
+ x.state.user.balance=45;
+ x.window.dispatchEvent(new Event('online'));await idle();
+ assert.equal(x.state.calls,calls+2);
+ assert.equal(x.$('shell-balance').textContent,'45 монет');
+});
+
+test('foreground events share a pending lobby profile read, but reconnect and account change refresh it',async t=>{
+ const x=shell(t,{user:{name:'First_Pilot',balance:20}});await idle();
+ const held=deferred();x.state.nextBarrier=held.promise;
+ const calls=x.state.calls;
+ x.window.dispatchEvent(new Event('focus'));
+ x.document.dispatchEvent(new Event('visibilitychange'));
+ x.window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+ await idle();
+ assert.equal(x.state.calls,calls+1);
+ x.state.user={name:'Next_Pilot',balance:30};
+ x.window.dispatchEvent(new Event('online'));await idle();
+ assert.equal(x.state.calls,calls+2);
+ assert.equal(x.$('shell-player').textContent,'Next_Pilot');
+ x.state.user=null;x.message();await idle();
+ assert.equal(x.state.calls,calls+3);
+ assert.equal(x.$('shell-player').textContent,'Гость');
+ x.state.user={name:'Obsolete_Pilot',balance:999};held.resolve();await idle();
+ assert.equal(x.$('shell-player').textContent,'Гость');
+ assert.equal(x.$('shell-balance').hidden,true);
+});
+
+test('without native modal dialogs the lobby opens standalone routes, never during play',async t=>{
+ const x=shell(t);await idle();
+ const navigated=[];
+ x.window.location.assign=path=>navigated.push(path);
+ x.$('shell-profile').showModal=undefined;
+ x.$('shell-classic').showModal=undefined;
+ x.$('shell-account-button').click();
+ x.$('shell-classic-button').click();
+ assert.deepEqual(navigated,['/profile','/offline']);
+ assert.equal(x.$('shell-profile-frame').src,undefined);
+ assert.equal(x.$('shell-classic-frame').src,undefined);
+ assert.equal(x.classes.has('shell-modal-open'),false);
+ x.game({lobby:false,finished:false});
+ x.$('shell-account-button').click();
+ x.$('shell-classic-button').click();
+ assert.deepEqual(navigated,['/profile','/offline']);
+});
+
+test('losing a focused profile shortcut keeps the keyboard beside an accepted result',async t=>{
+ const x=shell(t,{user:{name:'Signed',balance:42},withFinalReward:true});
+ await idle();
+ const next=x.$('open-guest-next-profile'),reward=x.$('open-final-reward-profile');
+ const note=x.$('result-reward-note'),results=x.$('round-results');
+ note.dataset.resultProfile='1';
+ x.game({lobby:false,finished:true});await idle();
+ reward.focus();
+ x.state.user=null;x.message();await idle();
+ assert.equal(reward.hidden,true);
+ assert.equal(x.document.activeElement,results);
+
+ note.dataset.resultProfile='0';note.dataset.resultGuest='1';
+ x.game({finished:true});assert.equal(next.hidden,false);
+ next.focus();
+ x.state.user={name:'GuestNowSigned',balance:100};x.message();await idle();
+ assert.equal(next.hidden,true);
+ assert.equal(x.document.activeElement,results);
+});
+
+test('a changing shortcut does not pull focus out of an open modal or into an active match',async t=>{
+ const x=shell(t,{user:{name:'Signed',balance:42},withFinalReward:true});await idle();
+ const note=x.$('result-reward-note'),reward=x.$('open-final-reward-profile'),profile=x.$('shell-profile');
+ note.dataset.resultProfile='1';x.game({lobby:false,finished:true});await idle();
+ reward.focus();reward.click();assert.equal(profile.open,true);
+ x.state.user=null;x.message();await idle();
+ assert.equal(x.document.activeElement,reward,'must not focus behind the open modal');
+ profile.close();await idle();
+ x.state.user={name:'SignedAgain',balance:42};x.message();await idle();
+ reward.focus();x.game({finished:false});
+ assert.equal(reward.hidden,true);
+ assert.equal(x.document.activeElement,reward,'must not explicitly focus hidden results or disabled lobby');
 });

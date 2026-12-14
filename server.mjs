@@ -298,11 +298,11 @@ export function makeUnifiedServer(config={}){
     'Уровни, задания и заработанные монеты сбрасываются при перезапуске сервера.':
     url.pathname==='/leaderboard'?'Таблица лидеров сбрасывается при перезапуске сервера.':'';
    if(betaNotice)body=String(body).replace('<!-- temporary-beta-notice -->',
-    '<p class="beta-storage-note" id="beta-storage-note"><strong>Открытая бета.</strong> '+betaNotice+'</p>');
+    '<p class="beta-storage-note" id="beta-storage-note"><strong>Открытая бета.</strong> '+betaNotice+' Это может случиться и без обновления игры.</p>');
   }
   if(config.temporaryAccounts&&url.pathname==="/profile"){
    body=String(body)
-    .replace('<body><main>','<body><main><p id="temporary-profile-warning" class="reward-note temporary-profile-notice"><strong>Тестовый профиль.</strong> Аккаунты, монеты, облики и история сбрасываются при перезапуске. Придумай отдельный пароль, который нигде больше не используешь.</p>')
+    .replace('<body><main>','<body><main><p id="temporary-profile-warning" class="reward-note temporary-profile-notice"><strong>Тестовый профиль.</strong> Аккаунты, монеты, облики и история сбрасываются при перезапуске.'+(config.publicBeta===true?' Это может случиться и без обновления игры.':'')+' Придумай отдельный пароль, который нигде больше не используешь.</p>')
     .replace('<input name="password" type="password"','<input name="password" type="password" aria-describedby="temporary-profile-warning"')
     .replace('<h2 id="history-title" tabindex="-1">Последние матчи</h2>',
       '<h2 id="history-title" tabindex="-1" aria-describedby="temporary-history-warning">Последние матчи</h2><p id="temporary-history-warning" class="reward-note temporary-profile-notice">Это тестовая история матчей. Она сбрасывается при перезапуске.</p>');

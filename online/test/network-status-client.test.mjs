@@ -7,12 +7,15 @@ const js=readFileSync(new URL('../public/client.js',import.meta.url),'utf8');
 test('offline wins over prior game status; online alone never claims the stream returned',()=>{
  const navigator={onLine:true};
  const node={textContent:''};
- const scope={navigator,snapshot:null,arenaMotionPhase:frame=>frame?.round?.phase==='active',$:name=>{assert.equal(name,'status');return node;}};
+ let resets=0,responseResets=0;
+ const scope={navigator,resetLinkQuality(){resets++;},resetGameResponse(){responseResets++;},snapshot:null,arenaMotionPhase:frame=>frame?.round?.phase==='active',$:name=>{assert.equal(name,'status');return node;}};
  const api=runInNewContext(js.slice(js.indexOf("let gameStatusText="),js.indexOf('function paintLinkInterruption('))+
    '\n({state,noteBrowserOffline,markBrowserSnapshot,paintNetworkStatus,deviceControlsUnavailable})',scope);
  api.state('В сети');assert.equal(node.textContent,'В сети');
  assert.equal(api.deviceControlsUnavailable(),false);
  navigator.onLine=false;api.noteBrowserOffline();
+ assert.equal(resets,1,'offline immediately abandons the previous lag advice');
+ assert.equal(responseResets,1,'offline immediately retires old input timing');
  assert.equal(node.textContent,'Устройство без интернета');
  api.state('В сети');api.markBrowserSnapshot();
  assert.equal(node.textContent,'Устройство без интернета','a buffered frame cannot clear offline');
@@ -34,8 +37,8 @@ test('foregrounding only gates playable stale frames and does not touch an accep
    overlay:text=>calls.push(text),recordTrainingFeedGap:()=>calls.push('recordTrainingFeedGap'),
    gameInputPageActive:()=>!h.awaitingNetworkSnapshot,
    performance:{now:()=>100+age}};
-  for(const name of ['parkSnapshotMusic','clearGameInput','paintNetworkStatus','paintLinkInterruption','paintTrainingPowers',
-   'parkTrainingLesson','paintWideChallenge','syncRoomActionButtons','queueArenaFrame'])h[name]=()=>calls.push(name);
+  for(const name of ['parkSnapshotMusic','clearGameInput','hideLiveGameCues','paintNetworkStatus','paintLinkInterruption','paintTrainingPowers',
+   'parkTrainingLesson','paintWideChallenge','syncRoomActionButtons','queueArenaFrame','resetLinkQuality','resetGameResponse'])h[name]=()=>calls.push(name);
   runInNewContext(js.slice(js.indexOf('const foregroundFreshnessMs='),js.indexOf("document.addEventListener('visibilitychange',()=>{resetLinkQuality")),h);
   return {h,calls};
  };
@@ -46,6 +49,9 @@ test('foregrounding only gates playable stale frames and does not touch an accep
   assert.equal(h.pose,null);assert.ok(calls.includes('paintLinkInterruption'));
   assert.equal(calls.includes('Ждём связи…'),phase==='countdown');
   h.resumeArenaView();assert.equal(calls.filter(name=>name==='clearGameInput').length,1);
+  assert.equal(calls.filter(name=>name==='hideLiveGameCues').length,1);
+  assert.equal(calls.filter(name=>name==='resetLinkQuality').length,1);
+  assert.equal(calls.filter(name=>name==='resetGameResponse').length,1);
  }
  for(const [phase,age] of [['active',299],['finished',1000],['waiting',1000],['settling',1000]]){
   const {h,calls}=make(phase,age);h.resumeArenaView();
@@ -88,7 +94,7 @@ test('same-tick buffered frames do not prove recovery but forward finalization d
 test('offline only waits for real advancement in playable views, not an already accepted final',()=>{
  const navigator={onLine:false},node={textContent:''};
  const frame=(tick,phase='active')=>({tick,round:{phase,number:4}});
- const h={navigator,snapshot:frame(10),arenaMotionPhase:f=>f?.round?.phase==='active',$:()=>node};
+ const h={navigator,resetLinkQuality(){},resetGameResponse(){},snapshot:frame(10),arenaMotionPhase:f=>f?.round?.phase==='active',$:()=>node};
  const api=runInNewContext(js.slice(js.indexOf("let gameStatusText="),js.indexOf('function paintLinkInterruption('))+
   '\n({noteBrowserOffline,markBrowserSnapshot,check:f=>feedFrameAdvances(pendingFeedBaseline,f),deviceControlsUnavailable})',h);
  api.noteBrowserOffline();

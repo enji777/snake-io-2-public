@@ -127,6 +127,7 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
     expect(status).to_contain_text("Часть комнат")
     expect(page.locator("#submit")).to_be_disabled()
+    expect(page.locator("#friend-code-note")).to_contain_text("Не удалось подтвердить комнату.")
     expect(password).to_have_value('local-synthetic')
     state["rooms"]=[a,b]
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
@@ -158,6 +159,8 @@ with subprocess.Popen(["node","--input-type=module","-e","""
        event(cause==='visibility'?'visibilitychange':'online');
      }""",cause)
      assert page.locator("#submit").is_disabled(), f'{cause}: stale selected room could submit with the directory closed'
+     expect(page.locator("#friend-code-note")).to_have_text(
+         "Обнови список, чтобы проверить комнату. Пароль останется в поле.")
      expect(retry).to_be_visible()
      expect(password).to_be_focused()
      expect(password).to_have_value('local-synthetic')

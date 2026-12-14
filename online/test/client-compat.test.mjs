@@ -19,7 +19,7 @@ function node(){
 function hud(quick=false){
  const nodes=new Map();
  const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
- const scope={$,motion:{},practiceBestNote:null,noteRespawnSnapshot(){},navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{createElement:node},skinFor,
+ const scope={$,motion:{},gameInputPageActive:()=>scope.navigator.onLine!==false,practiceBestNote:null,noteRespawnSnapshot(){},navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{createElement:node},skinFor,
   session:{id:'me',quick},snapshot:null,online:true,paintedRound:'',roundUiKey:'',
   pose:null,roundAnnouncement:$('round-announcement'),announcedFinal:null,announcedDeadline:null,getComputedStyle:()=>({getPropertyValue:()=> '1'}),trackedPointer:null,boosting:false,angle:0,sendControl(){},clearGameInput(){}};
  const api=runInNewContext(

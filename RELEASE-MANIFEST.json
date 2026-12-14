@@ -4,7 +4,7 @@
     "name": "snake-io-2-local",
     "version": "0.1.0"
   },
-  "sourceId": "sha256:6bb2373fe3c0b4f7016c97af4bb420a0f006728c78b2b6175285bf42e708cb4f",
+  "sourceId": "sha256:6d1702d5166c05bd074b9294aa422b899dc2ea49b226d22260a3f71ca6637b5f",
   "node": {
     "minimum": ">=24",
     "pinned": "24.22.3"
@@ -110,6 +110,6 @@
     }
   ],
   "postgresSourcesAutoApplied": false,
-  "sourceFileCount": 843,
+  "sourceFileCount": 906,
   "checksumsFile": "CHECKSUMS.sha256"
 }

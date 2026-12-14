@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 
 const game=new URL('../../online/game.mjs',import.meta.url).href;
-const sha='3a90c47cd48c704b9e49cc6388b609a347b7f8679773cbe5cff497e5191619aa';
+const sha='9ca63ab05eb2fa4f239c60333410ce3f15a8f8c37e75770158b39b0c9c981081';
 const anchor='    const idx=room.food.findIndex(f=>d2(f,p)<13**2);';
 let applied=false;
 registerHooks({load(url,ctx,next){

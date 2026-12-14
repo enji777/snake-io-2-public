@@ -9,7 +9,12 @@ def check(browser,origin,width):
     with actor(browser,origin,width) as (a,events),actor(browser,origin,1280) as (b,peer_events):
         room=join(a,'LeaveChoice')
         join(b,'LeavePeer',friend=room)
-        a.locator('#round-start').click()
+        ready=b.locator('#room-ready-toggle')
+        ready.click()
+        expect(ready).to_have_attribute('aria-pressed','true')
+        start=a.locator('#round-start')
+        expect(start).to_be_enabled()
+        start.click()
         for p in (a,b):
             p.wait_for_function('()=>qaControls.frame?.phase==="active"&&qaControls.frame.self?.alive')
             safe_heading(p)
@@ -56,7 +61,8 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         rows=[]
         for kind,width in [('chromium',390),('webkit',768)]:
-            config={'executable_path':os.environ['CHROMIUM']} if kind=='chromium' else {}
+            executable=os.environ.get(kind.upper())
+            config={'executable_path':executable} if executable else {}
             with getattr(pw,kind).launch(**config) as browser,app() as origin:
                 rows.append(check(browser,origin,width))
         print(json.dumps(rows),flush=True)

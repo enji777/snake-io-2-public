@@ -7,6 +7,30 @@ const palettes={
   ice:{center:'#559fc6',middle:'#417cc0',edge:'#334c93',dot:'#c9f0ff66',
     mark:'#e3f7ff6b',rim:'#a9eaff',rimShadow:'#263f79',landmark:'#4ecdc4'}
 };
+function paintArenaTerrain(g,w,h,ice){
+  // Broad washes, not outlined obstacles. Baked into the static arena.
+  g.save();
+  if(ice){
+    g.beginPath();
+    g.moveTo(0,h*.10);g.lineTo(w*.37,h*.02);g.lineTo(w*.62,h*.23);
+    g.lineTo(w*.49,h*.40);g.lineTo(w*.17,h*.44);g.lineTo(0,h*.32);g.closePath();
+    g.fillStyle='#b8f4ff';g.globalAlpha=.13;g.fill();
+    g.beginPath();
+    g.moveTo(w*.44,h);g.lineTo(w*.64,h*.69);g.lineTo(w*.94,h*.52);
+    g.lineTo(w,h*.58);g.lineTo(w,h);g.closePath();
+    g.fillStyle='#8ccdfc';g.globalAlpha=.16;g.fill();
+  }else{
+    g.beginPath();
+    g.moveTo(0,h*.07);g.bezierCurveTo(w*.20,h*.02,w*.29,h*.31,w*.62,h*.25);
+    g.bezierCurveTo(w*.49,h*.51,w*.24,h*.40,0,h*.34);g.closePath();
+    g.fillStyle='#59e4ad';g.globalAlpha=.13;g.fill();
+    g.beginPath();
+    g.moveTo(w,h*.61);g.bezierCurveTo(w*.82,h*.62,w*.83,h*.84,w*.44,h*.86);
+    g.bezierCurveTo(w*.56,h*.98,w*.73,h*.91,w*.87,h);g.lineTo(w,h);g.closePath();
+    g.fillStyle='#c083ff';g.globalAlpha=.16;g.fill();
+  }
+  g.restore();
+}
 export function drawArena(g,w,h,arena){
   const ice=arena==='ice',tone=palettes[ice?'ice':'night'];
   const light=g.createRadialGradient(w*.45,h*.45,35,w*.48,h*.50,Math.max(w,h)*.69);
@@ -14,6 +38,7 @@ export function drawArena(g,w,h,arena){
   light.addColorStop(.58,tone.middle);
   light.addColorStop(1,tone.edge);
   g.fillStyle=light;g.fillRect(0,0,w,h);
+  paintArenaTerrain(g,w,h,ice);
 
   // The decoration is baked once into the arena cache. It never indicates
   // a barrier, hazard or interactive power-up; only the outer rim is solid.
@@ -53,6 +78,7 @@ export function drawArena(g,w,h,arena){
 }
 export function drawFood(g,food,w,h,tints=null){
   g.clearRect(0,0,w,h);
+  if(!food.length)return;
   const byTint=Array.from({length:gems.length},()=>[]);
   // Build the shared silhouette and classify the pellets in one scan.
   // Bucket order and input order within each color preserve overlap pixels.
@@ -66,6 +92,7 @@ export function drawFood(g,food,w,h,tints=null){
   }
   g.fill();
   for(let i=0;i<gems.length;i++){
+    if(!byTint[i].length)continue;
     g.fillStyle=gems[i];g.beginPath();
     for(const [x,y] of byTint[i]){
       g.moveTo(x+5,y);g.arc(x,y,5,0,TAU);
@@ -78,20 +105,34 @@ export function drawFood(g,food,w,h,tints=null){
   }
   g.fill();
 }
+function wallImpactPoint(player,world){
+  const w=world?.width,h=world?.height,{x,y}=player;
+  if(![x,y,w,h].every(Number.isFinite)||w<32||h<32)return null;
+  const nearest=[[x,'left'],[w-x,'right'],[y,'top'],[h-y,'bottom']].reduce((a,b)=>a[0]<=b[0]?a:b);
+  if(nearest[0]>16)return null; // No usable wall location in an older frame.
+  const wall=nearest[1];
+  return {wall,x:wall==='left'?8:wall==='right'?w-8:Math.max(8,Math.min(w-8,x)),
+    y:wall==='top'?8:wall==='bottom'?h-8:Math.max(8,Math.min(h-8,y))};
+}
 // Record only server-confirmed alive → eliminated, not disappearance or round reset.
-export function collectImpacts(previous,players,now,reset=false){
+export function collectImpacts(previous,players,now,reset=false,world=null){
   if(reset)previous.clear();
   const next=new Map(), impacts=[];
   for(const p of players){
     if(previous.has(p.id)&&!p.alive){
       const last=previous.get(p.id);
-      impacts.push({x:last.x,y:last.y,color:last.color,at:now});
+      const wall=p.defeat==='wall'?wallImpactPoint(p,world):null;
+      impacts.push({x:last.x,y:last.y,color:last.color,at:now,...wall,
+        ...(p.defeat==='snake'?{bodyHit:true}:{})});
     }
     if(p.alive)next.set(p.id,p);
   }
   return {next,impacts:impacts.slice(-MAX_FX)};
 }
 const impactRays=Array.from({length:6},(_,i)=>[Math.cos(i*TAU/6),Math.sin(i*TAU/6)]);
+const wallImpactAngles=Object.freeze({left:0,right:Math.PI,top:Math.PI/2,bottom:-Math.PI/2});
+const wallImpactRays=Object.fromEntries(Object.entries(wallImpactAngles).map(([wall,angle])=>[wall,
+  [-1.25,-.68,0,.68,1.25].map(offset=>[Math.cos(angle+offset),Math.sin(angle+offset)])]));
 // Bounds include the longest ray, stroke cap and antialiasing margin.
 function effectOutside(view,x,y,pad){
   return view&&(x+pad<view.x||y+pad<view.y||x-pad>view.x+view.width||y-pad>view.y+view.height);
@@ -100,15 +141,21 @@ export function drawImpacts(g,effects,now,reduce,view=null){
   while(effects.length&&now-effects[0].at>=FX_MS)effects.shift();
   if(reduce||!effects.length)return;
   let drawing=false;
-  for(const {x,y,color,at} of effects){
+  for(const {x,y,color,at,wall,bodyHit} of effects){
     if(effectOutside(view,x,y,56))continue;
+    const direction=Object.hasOwn(wallImpactAngles,wall)?wallImpactAngles[wall]:null;
+    const rays=direction===null?impactRays:wallImpactRays[wall];
     if(!drawing){g.save();g.lineCap='round';drawing=true;}
     const t=Math.max(0,(now-at)/FX_MS),r=9+t*32,fade=1-t;
-    g.globalAlpha=fade*.85;g.strokeStyle=color;g.lineWidth=2;g.beginPath();
-    g.arc(x,y,r,0,TAU);g.stroke();
+    g.globalAlpha=fade*.85;g.strokeStyle=direction===null?color:'#ffad42';g.lineWidth=2;g.beginPath();
+    if(direction===null)g.arc(x,y,r,0,TAU);
+    else g.arc(x,y,r,direction-Math.PI/2,direction+Math.PI/2);
+    g.stroke();
     g.globalAlpha=fade*.64;g.lineWidth=1.6;
+    if(direction!==null)g.strokeStyle='#ffe0a2';
+    else if(bodyHit)g.strokeStyle='#f6e8ff';
     g.beginPath();
-    for(const [dx,dy] of impactRays){
+    for(const [dx,dy] of rays){
       g.moveTo(x+dx*(r+3),y+dy*(r+3));
       g.lineTo(x+dx*(r+10),y+dy*(r+10));
     }
@@ -182,9 +229,53 @@ function drawBoostWake(g,x,y,dx,dy,arena,own){
   g.globalAlpha=.95;g.lineWidth=1.7;g.strokeStyle=tone.core;g.stroke();
   g.restore();
 }
-export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched},reduced){
+function drawQuietBoostCue(g,x,y,dx,dy,arena){
+  // A fixed mark communicates the same action without long wakes,
+  // flashing, timing or particles. The dark edge remains visible on Ice.
+  const tone=boostTones[arena==='ice'?'ice':'night'];
+  g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();
+  g.moveTo(x-dx*25+dy*5,y-dy*25-dx*5);
+  g.lineTo(x-dx*21,y-dy*21);
+  g.lineTo(x-dx*25-dy*5,y-dy*25+dx*5);
+  g.lineWidth=4.5;g.strokeStyle='#132437';g.stroke();
+  g.lineWidth=2;g.strokeStyle=tone.core;g.stroke();
+  g.restore();
+}
+const focusLabelCache=new WeakMap();
+export function drawFocusedSnakeLabel(g,head,label,view=null){
+  if(!label||(!head?.own&&!head?.watched)||!Number.isFinite(head.x)||!Number.isFinite(head.y))return false;
+  const max=120,font='bold 15px system-ui';
+  g.save();g.font=font;g.textAlign='center';g.textBaseline='alphabetic';
+  let cached=focusLabelCache.get(g);
+  if(!cached||cached.label!==label){
+    cached={label,width:Math.min(max,Math.ceil(g.measureText(label).width))};
+    focusLabelCache.set(g,cached);
+  }
+  const {x,y}=head;
+  let width=cached.width+14,left=x-width/2,top=y-41;
+  if(view&&Number.isFinite(view.x)&&Number.isFinite(view.y)&&view.width>=26&&view.height>=44){
+    // When the camera reaches an arena edge it cannot center the snake.
+    // Keep the label inside the camera; use the other side of a top-edge head.
+    const inset=3,minX=view.x+inset,minY=view.y+inset;
+    width=Math.min(width,view.width-inset*2);
+    left=Math.max(minX,Math.min(view.x+view.width-inset-width,x-width/2));
+    top=Math.max(minY,Math.min(view.y+view.height-inset-20,top<minY?y+20:top));
+  }
+  g.fillStyle='#132437';g.strokeStyle=head.watched?'#7dedff':'#ffdd8a';g.lineWidth=1.2;
+  g.beginPath();
+  if(typeof g.roundRect==='function')g.roundRect(left,top,width,20,5);
+  else g.rect(left,top,width,20);
+  g.fill();g.stroke();
+  g.fillStyle='#fff9eb';g.fillText(label,left+width/2,top+15,width<cached.width+14?width-14:max);g.restore();
+  return {left:left-1,top:top-1,right:left+width+1,bottom:top+21};
+}
+const spawnRingArcs=Array.from({length:4},(_,i)=>i*Math.PI/2+.24);
+export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched,spawnShield},reduced){
   const theta=heading||0,dx=Math.cos(theta),dy=Math.sin(theta);
-  if(boost&&!reduced)drawBoostWake(g,x,y,dx,dy,arena,own);
+  if(boost){
+    if(reduced)drawQuietBoostCue(g,x,y,dx,dy,arena);
+    else drawBoostWake(g,x,y,dx,dy,arena,own);
+  }
   g.fillStyle=color;g.strokeStyle='#25334c';g.lineWidth=2.4;
   g.beginPath();
   if(g.ellipse)g.ellipse(x,y,11.4,9.3,theta,0,TAU);else g.arc(x,y,10.5,0,TAU);
@@ -192,6 +283,17 @@ export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched},re
   if(own||shield){
     g.strokeStyle=own?'#fff5b4':'#e0f7ff';g.lineWidth=own?1.9:1.3;
     g.beginPath();g.arc(x,y,13.2,0,TAU);g.stroke();
+  }
+  // The segmented aqua ring is a static state cue, not an animation.
+  // Keep the normal gold own-head identity ring underneath it.
+  if(own&&spawnShield===true){
+    const r=17.4;
+    g.strokeStyle='#7af7e7';g.lineWidth=1.7;g.beginPath();
+    for(const angle of spawnRingArcs){
+      g.moveTo(x+r*Math.cos(angle),y+r*Math.sin(angle));
+      g.arc(x,y,r,angle,angle+Math.PI/2-.48);
+    }
+    g.stroke();
   }
   if(watched){
     g.strokeStyle='#7dedff';g.lineWidth=1.6;
@@ -471,14 +573,44 @@ export function makeTrailVisibility(){
  };
 }
 
+// Canvas text may pick different color emoji fonts even with the same
+// CSS. Draw the speed marker as geometry on the arena and minimap.
+const speedBoltPoints=[[.29,-1],[-.72,.21],[-.08,.21],[-.32,1],[.72,-.21],[.09,-.21]];
+const speedBoltSvgPoints=speedBoltPoints.map(pair=>pair.join(',')).join(' ');
+function paintSpeedBolt(g,x,y,unit){
+  g.beginPath();
+  const [firstX,firstY]=speedBoltPoints[0];
+  g.moveTo(x+unit*firstX,y+unit*firstY);
+  for(let i=1;i<speedBoltPoints.length;i++){
+    const [dx,dy]=speedBoltPoints[i];
+    g.lineTo(x+unit*dx,y+unit*dy);
+  }
+  g.closePath();g.fill();
+}
+export function makeSpeedBoltIcon(document){
+  if(typeof document?.createElementNS!=='function')return null;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  const polygon=document.createElementNS(ns,'polygon');
+  svg.setAttribute('viewBox','-1 -1.15 2 2.3');
+  svg.setAttribute('width','16');svg.setAttribute('height','16');
+  svg.setAttribute('focusable','false');
+  polygon.setAttribute('points',speedBoltSvgPoints);polygon.setAttribute('fill','currentColor');
+  svg.append(polygon);
+  return svg;
+}
+
 // Static silhouettes remain legible on both arenas at low effects.
 export function drawGameplayPickup(g,{kind,x,y},view=null){
   if((kind!=='speed'&&kind!=='double')||effectOutside(view,x,y,22))return;
   g.save();
   g.fillStyle='#192837';g.strokeStyle=kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=2.4;
   g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
-  g.fillStyle=g.strokeStyle;g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
-  g.fillText(kind==='speed'?'⚡':'×2',x,y+1);
+  g.fillStyle=g.strokeStyle;
+  if(kind==='speed')paintSpeedBolt(g,x,y,9);
+  else{
+   g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
+   g.fillText('×2',x,y+1);
+  }
   g.restore();
 }
 
@@ -520,8 +652,12 @@ export function drawEndlessMapPickups(g,map,bonuses){
   g.beginPath();g.arc(mx,my,5.5,0,TAU);g.fill();g.stroke();
   if(kind==='magnet')mapPickupIcon(g,mx,my,false);
   else{
-   g.fillStyle=g.strokeStyle;g.font='bold 8px system-ui';g.textAlign='center';g.textBaseline='middle';
-   g.fillText(kind==='speed'?'⚡':'×2',mx,my+.5,10);
+   g.fillStyle=g.strokeStyle;
+   if(kind==='speed')paintSpeedBolt(g,mx,my,4);
+   else{
+    g.font='bold 8px system-ui';g.textAlign='center';g.textBaseline='middle';
+    g.fillText('×2',mx,my+.5,10);
+   }
   }
   g.restore();
   if(++drawn===2)break;

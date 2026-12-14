@@ -51,6 +51,23 @@ test('true finals display the mode, canonical arena and factual finish reason al
  }
 });
 
+test('visual treatment follows the accepted rank and does not persist in the next round',()=>{
+ const x=fixture();
+ const rival={id:'rival',nick:'Сосед',rank:2,score:3};
+ for(const [ranking,want] of [[[own],'solo'],[[own,rival],'win'],
+  [[own,{...rival,rank:1,score:own.score}],'tie'],[[{...rival,rank:1},{...own,rank:2}],'place'],
+  [[rival],undefined]]){
+  x.paintRound({...finish,ranking},own);
+  assert.equal(x.$('overlay').dataset.resultTone,want);
+ }
+ x.scope.snapshot.round={...finish,ranking:[own,rival]};
+ x.paintRound(x.scope.snapshot.round,own);
+ assert.equal(x.retainShownFinal('Переподключаюсь…'),true);
+ assert.equal(x.$('overlay').dataset.resultTone,'win');
+ x.paintRound({...finish,number:2,phase:'countdown',leftMs:3000},own);
+ assert.equal(x.$('overlay').dataset.resultTone,undefined);
+});
+
 test('unknown or incompatible context is omitted, never echoed or replaced by a guessed arena or reason',()=>{
  const x=fixture({arena:'night',mode:'other'},'unknown');
  x.paintRound({...finish,cause:'<trap>'},own);
@@ -354,6 +371,15 @@ test('waiting roster lists people, labels the host and self, and retains rows un
  assert.equal(list.children,old);
  x.paintRound({...wait,lobby:{ready:['host'],queued:[]}},own);
  assert.equal(list.children[1].children.at(-1).textContent,'Готов');
+ const last={...wait,lobby:{ready:['host'],queued:[]}};
+ x.setClockPending(true);
+ x.paintRound(last,own);
+ assert.match(title.textContent,/Последний состав: 2/);
+ assert.deepEqual(list.children.map(line=>line.children.map(child=>child.textContent)),[['Я','Ты'],['Друг','Хозяин']]);
+ x.setClockPending(false);
+ x.paintRound(last,own);
+ assert.equal(title.textContent,'В комнате: 2');
+ assert.equal(list.children[1].children.at(-1).textContent,'Готов');
  x.paintRound({...wait,host:'me'},own);
  assert.equal(list.children[0].children[1].textContent,'Ты · хозяин');
  x.paintRound({...wait,phase:'countdown'},own);
@@ -504,13 +530,52 @@ test('Quick announces a bot only from the accepted opponent or final ranking',()
  x.scope.snapshot.players=[own,bot];
  x.paintRound(countdown,own);
  assert.match(x.$('overlay-text').textContent,/Соперник — бот/);
+ assert.equal(x.$('quick-tag').dataset.botOpponent,'');
+ assert.match(x.$('quick-tag').textContent,/Соперник — бот/);
  x.scope.snapshot.players=[own,{...bot,bot:false}];
  x.paintRound(countdown,own);
  assert.equal(x.$('overlay-text').textContent,'Старт через 2…');
+ assert.equal(x.$('quick-tag').dataset.botOpponent,undefined);
  x.scope.snapshot.players=[own];
  x.paintRound({...finish,ranking:[own,bot]},own);
  assert.match(x.context.textContent,/Быстрый матч с ботом/);
+ assert.equal(x.$('quick-tag').dataset.botOpponent,'');
  assert.equal(x.reward.textContent,'В этом режиме наград нет');
  x.paintRound({...finish,ranking:[own,{...bot,bot:false}]},own);
  assert.match(x.context.textContent,/Быстрый матч · 1 на 1/);
+});
+
+test('timed standings explicitly label a shared non-first place without changing ranks',()=>{
+ const me={...own,rank:2};
+ const leader={id:'leader',nick:'Лидер',score:9,rank:1};
+ const coSecond={id:'peer',nick:'Сосед',score:me.score,rank:2};
+ const ranking=[leader,me,coSecond];
+ const x=fixture({},'ice');
+ x.paintRound({...finish,ranking},me);
+ assert.equal(x.$('overlay-text').textContent,'Твоё место: 2 (разделено)');
+ assert.deepEqual(ranking.map(p=>p.rank),[1,2,2]);
+ assert.match(x.$('round-announcement').textContent,/2 \(разделено\)/);
+ const training=fixture({training:true},'ice');
+ training.paintRound({...finish,ranking,training:true},me);
+ assert.equal(training.$('overlay-text').textContent,'Твоё место: 2');
+});
+
+test('the live scores and final results own only overflow navigation keys',()=>{
+ const handlers=new Map(),scope={$:id=>({addEventListener:(type,fn)=>handlers.set(id+':'+type,fn)})};
+ runInNewContext(fragment('function scrollScoreList(', 'const directions='),scope);
+ for(const id of ['scores','round-results']){
+  const list={scrollHeight:220,clientHeight:100,scrollTop:0};
+  const action=(key,extras={})=>{
+   const event={currentTarget:list,key,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...extras};
+   handlers.get(id+':keydown')(event);return event.defaultPrevented;
+  };
+  assert.equal(action('PageDown'),true);assert.equal(list.scrollTop,88);
+  assert.equal(action('End'),true);assert.equal(list.scrollTop,120);
+  assert.equal(action('Home'),true);assert.equal(list.scrollTop,0);
+  assert.equal(action('Tab'),false);assert.equal(action('Enter'),false);
+  assert.equal(action('End',{ctrlKey:true}),false);
+  assert.equal(action('PageDown',{isComposing:true}),false);
+  list.scrollHeight=list.clientHeight;
+  assert.equal(action('ArrowDown'),false,'a non-scrolling list leaves normal navigation alone');
+ }
 });

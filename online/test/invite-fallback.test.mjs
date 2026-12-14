@@ -17,6 +17,8 @@ function harness(clipboard,{mixedOldDocument=false, timers=null, share}={}){
   fields.set(id,element);
  }
  const get=id=>fields.get(id)??null;
+ if(get('invite-fallback'))get('invite-fallback').contains=el=>Boolean(el)&&
+  (el===get('invite-link')||el===get('dismiss-invite'));
  const c={session:{room:'ABC234'},snapshot:null,$:get,navigator:{clipboard,share},document:doc,
   setTimeout:timers?.set??setTimeout,clearTimeout:timers?.clear??clearTimeout,
   location:{href:'https://example.test/online/?source=ignored#private'},URL,state:text=>reports.push(text)};
@@ -94,6 +96,24 @@ test('a clipboard operation past the deadline leaves the manual link selected ev
  assert.equal(get('invite-status').textContent,'');
 });
 
+
+test('successful retry clears manual fallback without stealing focus or cancelling a native share',async()=>{
+ let fail=true,finish,calls=0;
+ const {get,doc}=harness({async writeText(){if(fail)throw Error('not_allowed');}},
+  {share(){calls++;return new Promise(resolve=>{finish=resolve;});}});
+ await get('share').onclick();
+ assert.equal(get('invite-fallback').hidden,false);
+ const native=get('native-share').onclick();
+ const unrelated={};doc.activeElement=unrelated;fail=false;
+ await get('share').onclick();
+ assert.equal(get('invite-fallback').hidden,true);
+ assert.equal(get('invite-link').value,'');
+ assert.equal(get('share').attributes.get('aria-expanded'),'false');
+ assert.equal(doc.activeElement,unrelated);
+ await get('native-share').onclick();
+ assert.equal(calls,1);
+ finish();await native;
+});
 
 test('an open invite keeps the same link and explains when the current room accepts a new player',async()=>{
  const {c,get}=harness(undefined);

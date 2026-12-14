@@ -5,7 +5,7 @@ const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeo
 // Request versions prevent an old guest/profile read from undoing a later login/logout.
 export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
   let version=0;
-  return async function refresh(){
+  async function refresh(){
     const request=++version;
     try{
       const response=await fetch('/api/account/me',{cache:'no-store',signal:requestTimeoutSignal(6000),
@@ -15,6 +15,9 @@ export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
         const body=await response.json().catch(()=>null);
         if(request!==version)return;
         if(body?.error==='staging_access_required')throw Error('staging_access_required');
+        // A proxy error can also be 401. Only the game's explicit response
+        // confirms expiry; a malformed reply must not replace the identity.
+        if(body?.error!=='login_required')throw Error('profile_unconfirmed');
         paint(null);return;
       }
       if(!response.ok)throw Error('profile_unavailable');
@@ -26,7 +29,9 @@ export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
          !Number.isSafeInteger(user.balance)||user.balance<0)throw Error('profile_unconfirmed');
       paint(user);
     }catch(error){if(request===version)failed(error);}
-  };
+  }
+  refresh.invalidate=()=>{version++;};
+  return refresh;
 }
 
 export function mountShell({document,window,fetch}){
@@ -70,13 +75,18 @@ export function mountShell({document,window,fetch}){
   const canOpenGuestNext=()=>!profileGateExpired&&identityKnown&&!signedIn&&!results.hidden&&
     finalRewardNote?.dataset?.resultGuest==='1'&&finalRewardNote.dataset.resultProfile!=='1';
   const syncResultActions=()=>{
-    if(finalRewardButton)finalRewardButton.hidden=!canOpenFinalReward();
-    if(guestNextButton){
-      const available=canOpenGuestNext();
-      const hadFocus=document.activeElement===guestNextButton;
-      guestNextButton.hidden=!available;
-      if(!available&&hadFocus&&!profile.open&&!accountButton.disabled)accountButton.focus({preventScroll:true});
-    }
+    const active=document.activeElement;
+    const showReward=canOpenFinalReward(),showGuest=canOpenGuestNext();
+    if(finalRewardButton)finalRewardButton.hidden=!showReward;
+    if(guestNextButton)guestNextButton.hidden=!showGuest;
+    const lostAction=(finalRewardButton&&active===finalRewardButton&&!showReward)||
+      (guestNextButton&&active===guestNextButton&&!showGuest);
+    // Session or result state can change while a shortcut is focused.
+    // Stay beside the accepted result; never send focus into a hidden lobby,
+    // a modal, or a match that has already resumed.
+    if(!lostAction||profile.open||classic.open||document.visibilityState!=='visible')return;
+    if(!results.hidden)results.focus?.({preventScroll:true});
+    else if(!lobby.hidden&&!accountButton.disabled)accountButton.focus({preventScroll:true});
   };
   const usePublicNames=document.documentElement?.hasAttribute?.('data-public-display-names')===true;
   const readProfile=makeProfileReader({fetch,usePublicNames,paint(user){
@@ -115,8 +125,12 @@ export function mountShell({document,window,fetch}){
       'Профиль временно недоступен.';
   }});
 
-  function refresh(){
+  function refresh({coalesce=false}={}){
     if(!canReadProfile())return;
+    // Focus and visibility can both fire when returning to the same tab.
+    // Do not discard the answer to an equivalent read already underway.
+    // Account-change, online and match-result events still start a fresh read.
+    if(coalesce&&profileReadInFlight)return profileReadInFlight;
     const flight=readProfile();
     profileReadInFlight=flight;
     void flight.finally(()=>{if(profileReadInFlight===flight)profileReadInFlight=null;});
@@ -157,6 +171,14 @@ export function mountShell({document,window,fetch}){
   }
   function open(dialog,frame,url){
     if(dialog.open||(dialog===profile?profileGateExpired||!canOpenProfile():lobby.hidden))return;
+    if(typeof dialog.showModal!=='function'){
+      // Browsers without native dialogs can still open the same-origin
+      // standalone profile or Classic page after the player's click.
+      const standalone=new URL(url,window.location.origin);
+      standalone.searchParams.delete('embed');
+      window.location.assign(standalone.pathname+standalone.search);
+      return;
+    }
     window.dispatchEvent(new Event('blur'));
     frame.src=url;
     dialog.showModal();syncModalState();return true;
@@ -253,8 +275,21 @@ export function mountShell({document,window,fetch}){
     if(event.origin!==window.location.origin||event.source!==profileFrame.contentWindow||event.data?.type!=='snake-account-changed')return;
     void refresh();
   });
-  window.addEventListener('focus',()=>{void refresh();});
-  document.addEventListener('visibilitychange',()=>{void refresh();});
+  const refreshForeground=()=>{void refresh({coalesce:true});};
+  window.addEventListener('focus',refreshForeground);
+  // Connectivity can return without a focus change after the timed retry.
+  window.addEventListener('online',()=>{void refresh();});
+  function retireProfileRead(){
+    // A read begun before the tab was hidden may carry an older cookie.
+    // Do not let it paint or keep the next foreground read coalesced.
+    readProfile.invalidate();
+    profileReadInFlight=null;
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')refreshForeground();
+    else retireProfileRead();
+  });
+  window.addEventListener('pagehide',retireProfileRead);
   window.setInterval(()=>{
     if(!canReadProfile()||profileGateExpired||profileReadInFlight)return;
     if(signedIn){void refresh();return;}
@@ -263,7 +298,7 @@ export function mountShell({document,window,fetch}){
     if(!profileRetryPending)return;
     profileRetryPending=false;profileRetryUsed=true;void refresh();
   },5000);
-  window.addEventListener('pageshow',event=>{if(event.persisted){syncGameState();void refresh();}});
+  window.addEventListener('pageshow',event=>{if(event.persisted){syncGameState();refreshForeground();}});
   syncGameState();void refresh();
 }
 

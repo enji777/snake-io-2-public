@@ -27,3 +27,10 @@ test('rendered play help matches enabled Endless markers and real Quick bot dela
  const early=makeGamePage({quickBotFillMs:950}).toString();
  assert.match(early,/Если соперника нет 0,95 с, может добавиться бот/);
 });
+
+test('timed help separates final score from staying alive in both shells',()=>{
+ for(const page of [renderLobbyHelp(template),makeGamePage({gameplayV2:true}).toString()]){
+  assert.match(page,/<dt>На время<\/dt><dd>Места определяются по итоговому счёту, а не по тому, кто выжил\./);
+  assert.match(page,/Если выбыл, твой счёт остаётся в итогах\. При равном счёте делите место\./);
+ }
+});

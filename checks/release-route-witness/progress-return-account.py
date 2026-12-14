@@ -56,6 +56,95 @@ def check(browser,origin,width):
                     explicitReopen=True,noWrites=True,visibility='synthetic')
     finally:
         context.close()
+def check_first_load(browser, origin, width):
+    context = browser.new_context(viewport={'width': width, 'height': 844})
+    try:
+        page = context.new_page()
+        page.add_init_script("""(()=>{let fake=false;
+          Object.defineProperty(document,'hidden',{get:()=>fake});
+          window.syntheticProgressVisibility=value=>{fake=value;document.dispatchEvent(new Event('visibilitychange'));};})();""")
+        page.goto(origin+'/', wait_until='domcontentloaded')
+        register(page, 'FirstLoadOld'+str(width))
+        url = origin+'/api/account/progress'
+        held = []
+        def hold(route):
+            held.append((route, route.fetch()))
+        page.route(url, hold)
+        with page.expect_request(url):
+            page.goto(origin+'/progress', wait_until='domcontentloaded')
+        expect(page.locator('#content')).to_be_hidden()
+        page.wait_for_timeout(100)
+        assert len(held) == 1
+        old_id = held[0][1].json()['accountId']
+        page.evaluate('syntheticProgressVisibility(true)')
+        other = context.new_page()
+        other.goto(origin+'/', wait_until='domcontentloaded')
+        register(other, 'FirstLoadNew'+str(width))
+        new_id = other.request.get(url).json()['accountId']
+        assert old_id != new_id
+        other.close()
+        page.evaluate('syntheticProgressVisibility(false)')
+        old_route, old_reply = held[0]
+        old_route.fulfill(response=old_reply)
+        page.wait_for_timeout(250)
+        assert page.locator('#content').is_hidden(), 'Old progress became visible before confirming the current account'
+        assert len(held) == 2, 'No fresh GET after the tab returned'
+        new_route, new_reply = held[1]
+        assert new_reply.json()['accountId'] == new_id
+        new_route.fulfill(response=new_reply)
+        expect(page.locator('#content')).to_be_visible()
+        expect(page.locator('#progress-reopen')).to_be_hidden()
+        expect(page.locator('#balance')).to_have_text(str(new_reply.json()['balance']))
+        return dict(engine=browser.version,width=width,initialStaleResponseStayedHidden=True,
+                    independentReadOnReturn=True)
+    finally:
+        context.close()
+
+def check_lobby_first_read(browser, origin, width):
+    context = browser.new_context(viewport={'width': width, 'height': 844})
+    try:
+        page = context.new_page()
+        page.add_init_script("""(()=>{let visibility='visible';
+          Object.defineProperty(document,'visibilityState',{get:()=>visibility});
+          window.syntheticLobbyVisibility=value=>{
+            visibility=value;document.dispatchEvent(new Event('visibilitychange'));
+          };})();""")
+        setup = context.new_page()
+        setup.goto(origin+'/', wait_until='domcontentloaded')
+        register(setup, 'LobbyFirstOld'+str(width))
+        setup.close()
+        url = origin+'/api/account/me'
+        held = []
+        def hold(route):
+            held.append((route, route.fetch()))
+        page.route(url, hold)
+        with page.expect_request(url):
+            page.goto(origin+'/', wait_until='domcontentloaded')
+        page.wait_for_timeout(220)
+        initial = held.copy()
+        assert initial
+        old_name = initial[0][1].json()['name']
+        page.evaluate("syntheticLobbyVisibility('hidden')")
+        other = context.new_page()
+        other.goto(origin+'/', wait_until='domcontentloaded')
+        register(other, 'LobbyFirstNew'+str(width))
+        other.close()
+        page.evaluate("syntheticLobbyVisibility('visible')")
+        for route, reply in initial:
+            route.fulfill(response=reply)
+        page.wait_for_timeout(250)
+        assert page.locator('#shell-player').text_content()!=old_name, 'Stale lobby profile repainted after return'
+        renewed = held[len(initial):]
+        assert renewed, 'The return did not issue a fresh independent lobby read'
+        new_name = renewed[-1][1].json()['name']
+        assert old_name!=new_name
+        for route, reply in renewed:
+            route.fulfill(response=reply)
+        expect(page.locator('#shell-player')).to_have_text(new_name)
+        return dict(engine=browser.version,width=width,lobbyDiscardsBeforeBackground=True)
+    finally:
+        context.close()
+
 if __name__=='__main__':
     child=subprocess.Popen(['node','--input-type=module','-e',NODE],cwd=ROOT,stdout=subprocess.PIPE,text=True)
     try:
@@ -64,7 +153,10 @@ if __name__=='__main__':
         with sync_playwright() as pw:
             rows=[]
             for kind,key,width in [('chromium','CHROMIUM',320),('webkit','QA_WEBKIT',390)]:
-                with getattr(pw,kind).launch(executable_path=os.environ[key]) as browser:rows.append(check(browser,origin,width))
+                with getattr(pw,kind).launch(executable_path=os.environ[key]) as browser:
+                    rows.append(check_first_load(browser,origin,width))
+                    rows.append(check(browser,origin,width))
+                    rows.append(check_lobby_first_read(browser,origin,width))
             print(json.dumps(rows))
     finally:
         child.terminate();child.wait(8);assert child.returncode==0

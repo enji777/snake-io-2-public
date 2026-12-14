@@ -32,7 +32,7 @@ function lobby(code='',arena='ice',failure={status:400,error:'test'},query='',fi
   client.slice(client.indexOf('let joiningRoom=false;'),client.indexOf('async function connect(s)'))+
   '\n({joinRoom,checkingRoom(state){selectedDirectoryCode=form.elements.room.value;checkingListedSelection=state;syncArenaOption();}})',
   {form,$,params,history,location,document,paintTrainingLobbyRecord(){},lessonEntry:$('lesson-enter'),wideEntry:null,wideChallengeEntry:null,session:null,lobbyTrigger:null,
-   URL,AbortController,setTimeout,clearTimeout,...fixture,
+   URL,AbortController,setTimeout,clearTimeout,navigator:{onLine:true},...fixture,
    fetch:async(url,req)=>{
     calls.push({url,...JSON.parse(req.body)});
     return fixture.fetch?fixture.fetch(url,req):{ok:false,status:failure.status,json:async()=>({error:failure.error})};
@@ -197,6 +197,28 @@ test('ambiguous Quick confirmation remains labeled with its original arena when 
  assert.equal(x.form.elements.arena.value,'night');
 });
 
+test('known offline admission preserves a previously unconfirmed Quick request without replaying either POST',async()=>{
+ const navigator={onLine:true};
+ const x=lobby('','ice',undefined,'',{
+  navigator,crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,requestTimeoutSignal,
+  setTimeout:()=>1,clearTimeout(){},
+  fetch:async(url)=>url==='/room'?{ok:true,status:201,json:async()=>null}:
+    {ok:false,status:404,json:async()=>({error:'not_found'})}
+ });
+ await x.joinRoom('quick');
+ navigator.onLine=false;
+ await x.joinRoom('quick');
+ await x.joinRoom('training');
+ await x.joinRoom('regular');
+ await x.$('check-quick-admission').onclick();
+ assert.deepEqual(x.calls,[{url:'/room',nick:'',code:'',mode:'quick',arena:'ice'}]);
+ assert.match(x.$('lobby-status').textContent,/Запрос не отправлен/);
+ assert.equal(x.$('check-quick-admission').hidden,false);
+ navigator.onLine=true;
+ await x.$('check-quick-admission').onclick();
+ assert.deepEqual(x.calls.map(row=>row.url),['/room','/quick-admission']);
+});
+
 test('training and Quick handoffs use the arena of the prior seat',async()=>{
  const x=lobby('','night');
  await x.joinRoom('training',false,false,null,'ice');
@@ -246,8 +268,18 @@ test('selected room waits for an online fresh list and never auto-joins',async()
  assert.match(x.$('friend-code-note').textContent,/Нет связи/);
  await x.joinRoom('regular');
  assert.equal(x.calls.length,0);
+ x.$('room-directory').open=false;
+ x.checkingRoom(true);
+ assert.match(x.$('friend-code-note').textContent,/Обнови список, чтобы проверить комнату/);
+ await x.joinRoom('regular');
+ assert.equal(x.calls.length,0);
+ x.$('room-directory').open=true;
  x.checkingRoom(true);
  assert.match(x.$('friend-code-note').textContent,/Проверяю комнату/);
+ await x.joinRoom('regular');
+ assert.equal(x.calls.length,0);
+ x.checkingRoom('unconfirmed');
+ assert.match(x.$('friend-code-note').textContent,/Не удалось подтвердить комнату/);
  await x.joinRoom('regular');
  assert.equal(x.calls.length,0);
  x.checkingRoom(false);

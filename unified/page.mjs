@@ -14,7 +14,7 @@ const accountBar=`
 <p id="shell-account-status" class="shell-status" role="status" aria-live="polite"></p>
 <a id="shell-account-access" class="shell-access-link" href="/" aria-describedby="shell-account-status" hidden>Открыть вход по коду</a>`;
 
-const classicEntry=`<button id="shell-classic-button" type="button" class="shell-classic-entry arcade-tile" aria-haspopup="dialog" aria-controls="shell-classic" title="Пять режимов. Прогресс сохраняется в этом браузере."><strong><i aria-hidden="true">✦</i> Классика</strong><small>Одиночная игра</small></button>`;
+const classicEntry=`<button id="shell-classic-button" type="button" class="shell-classic-entry arcade-tile" aria-haspopup="dialog" aria-controls="shell-classic" title="Пять режимов. Прогресс сохраняется в этом браузере."><i class="arcade-tile-icon" aria-hidden="true">✦</i><span class="arcade-tile-copy"><strong>Классика</strong><small>Одиночная игра</small></span></button>`;
 
 const rewardNote=`<p id="shell-reward-note" class="shell-reward-note">Без аккаунта тоже можно играть. Гостевые матчи — без наград.</p>`;
 
@@ -43,7 +43,10 @@ export function makeGamePage({temporaryAccounts=false,leaderboard=!temporaryAcco
   html=insertOnce(html,'</head>','<link rel="stylesheet" href="/shell.css"><script src="/shell.js" type="module"></script></head>');
   if(leaderboard)html=insertOnce(html,'<html lang="ru">','<html lang="ru" data-public-display-names>');
   html=insertOnce(html,'<!-- shell-leaderboard-entry -->',leaderboard?'<a href="/leaderboard">Таблица лидеров</a><a href="/progress">Прогресс и задания</a>':'');
-  const warning=temporaryAccounts?'<p class="shell-reward-note" id="temporary-accounts">'+(publicBeta?'Открытая бета.':'Закрытый тест.')+' Аккаунты, монеты и облики временные и сбрасываются при перезапуске. Не используй свой обычный пароль.</p>':'';
+  const warningText=(publicBeta?'Открытая бета.':'Закрытый тест.')+' Аккаунты, монеты и облики временные и сбрасываются при перезапуске.'+(publicBeta?' Это может случиться и без обновления игры.':'')+' Не используй свой обычный пароль.';
+  const warning=temporaryAccounts?'<p class="shell-reward-note" id="temporary-accounts">'+
+    (publicBeta?'<span class="temporary-accounts-full">'+warningText+'</span>'+
+     '<span class="temporary-accounts-match">Бета · сброс онлайн-прогресса при перезапуске</span>':warningText)+'</p>':'';
   const placement=accountBar.indexOf('</section>')+'</section>'.length;
   html=insertOnce(html,'</header>',accountBar.slice(0,placement)+'</header>'+warning+accountBar.slice(placement));
   html=insertOnce(html,'<!-- shell-classic-entry -->',classicEntry);

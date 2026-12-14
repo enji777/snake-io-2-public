@@ -14,7 +14,7 @@ function fixture({oldMarkup=false}={}){
   replaceChildren(...rows){this.children=[...rows];},focus(){doc.activeElement=this;}});
  const doc={createElement:element,activeElement:null};
  const el=id=>{
-  if(oldMarkup&&['history-refresh','history-new-status'].includes(id))return null;
+  if(oldMarkup&&['history-refresh','history-new-status','history-filter-retry'].includes(id))return null;
   if(!nodes.has(id))nodes.set(id,element());
   return nodes.get(id);
  };
@@ -27,9 +27,9 @@ function fixture({oldMarkup=false}={}){
   async fetch(url,options){routeCalls.push(url);assert.equal(options.method,undefined);return await responses.shift();},
   refresh(){assert.fail('no profile request in this fixture');}
  };
- const panel=runInNewContext(code+'\n({paintRecentHistory})',ctx);
+ const panel=runInNewContext(code+'\n({paintRecentHistory,retireHistoryRead})',ctx);
  function replace(next){ctx.user=next;panel.paintRecentHistory();}
- return {el,doc,routeCalls,responses,replace,account,
+ return {el,doc,routeCalls,responses,replace,account,retire:panel.retireHistoryRead,
   newIdentity(next){ctx.panelIdentity={accountId:next?.id};identityObserver();replace(next);}};
 }
 const recent=(n,start=500)=>Array.from({length:n},(_,i)=>({
@@ -151,4 +151,82 @@ test('unchanged recent rows are not recreated by wallet polling',()=>{
  x.replace({...x.account,balance:161,recentMatches:recent(20)});
  assert.equal(list.children[0],row);assert.equal(x.doc.activeElement,row);
  assert.deepEqual(x.routeCalls,[]);
+});
+
+test('failed arena switch preserves the confirmed rows and offers explicit retry for just that arena',async()=>{
+ const x=fixture();x.replace(x.account);
+ const select=x.el('history-arena'), list=x.el('matches'), retry=x.el('history-filter-retry');
+ select.value='night';select.focus();
+ const prior=list.children[0];
+ x.responses.push(failed);
+ await select.onchange();
+ assert.equal(select.value,'all');
+ assert.equal(list.children[0],prior);
+ assert.equal(retry.hidden,false);
+ assert.match(retry.textContent,/Ночной биом/);
+ assert.equal(x.doc.activeElement,select);
+ assert.deepEqual(x.routeCalls,[path+'?arena=night']);
+ const response=Promise.withResolvers();x.responses.push(response.promise);retry.focus();
+ const pending=retry.onclick();
+ assert.equal(retry.attributes['aria-disabled'],'true');
+ await retry.onclick(); // Not a second concurrent read.
+ assert.deepEqual(x.routeCalls,[path+'?arena=night',path+'?arena=night']);
+ response.resolve(ok(recent(1).map(row=>({...row,arena:'night'}))));
+ await pending;
+ assert.equal(select.value,'night');
+ assert.equal(retry.hidden,true);
+ assert.match(list.children[0].textContent,/Ночной биом/);
+ assert.equal(x.doc.activeElement,select);
+
+ select.value='ice';x.responses.push(failed);await select.onchange();
+ assert.equal(retry.hidden,false);
+ x.newIdentity({id:9,recentMatches:recent(1,10)});
+ assert.equal(retry.hidden,true);
+ await retry.onclick();
+ assert.equal(x.routeCalls.length,3);
+});
+
+test('incomplete history rows never replace or append to the confirmed page',async()=>{
+ const x=fixture();x.replace(x.account);
+ const list=x.el('matches'),more=x.el('history-more'),status=x.el('history-status');
+ const first=recent(20),old=list.children[0];
+ for(const invalid of [
+  {...first[0],time:''},
+  {...first[0],arena:'unknown'},
+  {...first[0],rank:3,players:2},
+  {...first[0],score:undefined},
+  {...first[0],coins:null},
+ ]){
+  x.responses.push(ok([invalid],'wrong'));
+  await more.onclick();
+  assert.equal(list.children[0],old);
+  assert.match(status.textContent,/Не удалось/);
+ }
+ x.responses.push(ok(first,'older'));await more.onclick();
+ const valid=list.children[0];
+ x.responses.push(ok([{...first[0],players:-1}],null));await more.onclick();
+ assert.equal(list.children.length,20);
+ assert.equal(list.children[0],valid);
+ x.responses.push(ok([{...first[0],time:'200',rank:null,score:null,coins:0}],null));await more.onclick();
+ assert.equal(x.routeCalls.at(-1),path+'?before=older');
+ assert.equal(list.children.length,21);
+ assert.match(list.children[20].textContent,/Место не сохранено/);
+ assert.doesNotMatch(list.children[20].textContent,/undefined|null/);
+});
+
+test('parking history retains confirmed rows and the exact filter for explicit retry',async()=>{
+ const x=fixture();x.replace(x.account);
+ const select=x.el('history-arena'),list=x.el('matches'),retry=x.el('history-filter-retry');
+ select.value='ice';x.responses.push(ok(recent(1,111)));await select.onchange();
+ const original=list.children[0], late=Promise.withResolvers();
+ select.value='night';x.responses.push(late.promise);const pending=select.onchange();
+ x.retire();x.retire();
+ assert.equal(select.value,'ice');assert.equal(list.children[0],original);
+ assert.equal(retry.hidden,false);assert.equal(retry.attributes['aria-disabled'],'false');
+ assert.match(retry.textContent,/Ночной биом/);
+ const confirmed={...recent(1,333)[0],arena:'night'};
+ x.responses.push(ok([confirmed]));await retry.onclick();
+ late.resolve(ok([{...confirmed,time:777}]));await pending;
+ assert.equal(select.value,'night');assert.match(list.children[0].textContent,/^333/);
+ assert.equal(x.routeCalls.length,3);
 });

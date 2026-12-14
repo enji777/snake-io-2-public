@@ -41,6 +41,21 @@ with sync_playwright() as pw:
                 mobile.evaluate('window.finishCopyForFixture()')
                 expect(mobile.locator('#invite-fallback')).to_be_visible()
                 expect(mobile.locator('#invite-status')).to_be_empty()
+                mobile.evaluate("""() => {
+                  navigator.clipboard.writeText = async url => {window.copiedInvite = url;};
+                }""")
+                mobile.locator('#share').tap()
+                expect(mobile.locator('#invite-status')).to_have_text('Ссылка скопирована.')
+                expect(mobile.locator('#invite-fallback')).to_be_hidden()
+                expect(invite).to_have_value('')
+                expect(mobile.locator('#share')).to_have_attribute('aria-expanded','false')
+                assert mobile.evaluate('window.copiedInvite') == link
+                mobile.evaluate("""() => {
+                  navigator.clipboard.writeText = async () => {throw Error('clipboard unavailable');};
+                }""")
+                mobile.locator('#share').tap()
+                expect(invite).to_be_focused()
+                expect(invite).to_have_value(link)
                 mobile.keyboard.press('Escape')
                 expect(mobile.locator('#invite-fallback')).to_be_hidden()
                 expect(mobile.locator('#share')).to_be_focused()

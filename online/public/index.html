@@ -8,37 +8,49 @@
 <section class="lobby" id="lobby" aria-labelledby="title">
   <form id="join">
     <div class="arcade-hero" id="arcade-hero" role="group" aria-labelledby="title">
-      <p class="arcade-kicker">Неоновая аркада</p>
       <svg class="arcade-art" viewBox="0 0 314 184" aria-hidden="true" focusable="false">
         <defs>
+          <radialGradient id="lobby-biome-light" cx="70%" cy="35%" r="80%"><stop class="arcade-light-core"/><stop class="arcade-light-edge" offset="1"/></radialGradient>
           <pattern id="arcade-grid" width="21" height="23" patternUnits="userSpaceOnUse"><path d="M21 0H0V23" fill="none" stroke="#a3c9cb" stroke-opacity=".22"/></pattern>
           <linearGradient id="lobby-snake-paint"><stop stop-color="#4fdfec"/><stop class="arcade-skin-stop" offset="1" stop-color="#ceff72"/></linearGradient>
           <path id="arcade-snake-path" d="M28 155H113C166 155 204 143 205 113C207 82 177 71 155 77C113 80 96 114 126 130C145 139 201 138 231 115C260 95 258 72 269 53C277 39 288 33 303 35" transform="scale(.94 1)"/>
         </defs>
-        <rect class="arcade-art-ground" width="314" height="184" rx="18" fill="#17353b"/><rect width="314" height="184" rx="18" fill="url(#arcade-grid)"/>
+        <rect class="arcade-art-ground" width="314" height="184" rx="18" fill="url(#lobby-biome-light)"/><rect width="314" height="184" rx="18" fill="url(#arcade-grid)"/>
         <g class="arcade-ice-cracks" fill="none" stroke="#9cf1ff" stroke-opacity=".53" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 112L30 97l22 4 25-23 23 5 19-17m-67 35 6 22 17 10m2-55 3-27 21-16M311 143l-25-10-28 15-24-11-20 19-28-5-19 22m67-36 3-29-12-11m33 51 9 23 17 10"/>
+        </g>
+        <g class="arcade-orbits" fill="none" stroke="#adf78a" stroke-opacity=".24">
+          <ellipse cx="176" cy="104" rx="112" ry="66"/><ellipse cx="176" cy="104" rx="126" ry="78" stroke-dasharray="2 7"/>
         </g>
         <path d="M7 40C42 5 78 49 105 48C127 39 144 23 162 12" fill="none" stroke="#a86587" stroke-width="8" stroke-linecap="round"/>
         <circle cx="162" cy="12" r="5" fill="#b8789a"/><circle cx="163" cy="11" r="1" fill="#d3a1c0"/>
         <g fill="#a3dd61"><circle cx="15" cy="22" r="3"/><circle cx="44" cy="44" r="2"/><circle cx="43" cy="82" r="2"/><circle cx="22" cy="169" r="3"/><circle cx="267" cy="126" r="3"/><circle cx="263" cy="159" r="3"/><circle cx="286" cy="14" r="2"/><circle cx="205" cy="146" r="2"/></g>
         <g fill="#4abac4"><circle cx="111" cy="39" r="2"/><circle cx="137" cy="44" r="1"/><circle cx="65" cy="128" r="1"/><circle cx="167" cy="111" r="1"/><circle cx="259" cy="133" r="3"/><circle cx="250" cy="143" r="2"/><circle cx="270" cy="158" r="2"/><circle cx="293" cy="128" r="2"/></g>
         <g fill="#bd7391"><circle cx="47" cy="82" r="2"/><circle cx="77" cy="117" r="1"/><circle cx="163" cy="171" r="1"/><circle cx="181" cy="66" r="2"/><circle cx="191" cy="42" r="1"/><circle cx="228" cy="19" r="2"/></g>
+        <g class="arcade-rival" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M-15 131C13 120 8 87 28 75C45 64 66 64 81 73" stroke="#21283e" stroke-width="16"/>
+          <path d="M-15 131C13 120 8 87 28 75C45 64 66 64 81 73" stroke="#f492ab" stroke-width="10"/>
+          <circle cx="81" cy="73" r="6" fill="#ffb2b9"/><circle cx="83" cy="72" r="1.25" fill="#4a344e"/>
+        </g>
         <g fill="none" stroke-linecap="round" stroke-linejoin="round"><use href="#arcade-snake-path" stroke="#50e5ee" stroke-opacity=".18" stroke-width="34"/><use href="#arcade-snake-path" stroke="#09232a" stroke-width="23"/><use href="#arcade-snake-path" stroke="url(#lobby-snake-paint)" stroke-width="13"/></g>
         <circle cx="285" cy="35" r="13" fill="#10272a"/><circle class="arcade-skin-head" cx="285" cy="35" r="11" fill="#d4ff72"/><circle cx="288" cy="32" r="1.6" fill="#234549"/><circle cx="289" cy="39" r="1.6" fill="#234549"/>
       </svg>
+      <div class="arcade-hero-copy">
+      <p class="arcade-kicker">Быстрая игра · 1 на 1</p>
       <div class="arcade-arena-heading">
         <h1 id="title">Ночной биом</h1>
         <button class="secondary" type="button" id="arcade-arena-swap" aria-describedby="title">На лёд</button>
       </div>
-      <p class="arcade-round" id="quick-mode-note">До 60 секунд · 1 на 1</p>
+      <span id="arcade-arena-announcement" role="status" aria-atomic="true"></span>
+      <p class="arcade-round" id="quick-mode-note">Раунд до 60 секунд</p>
       <p class="arcade-ice-tip" id="arcade-arena-tip" hidden></p>
       <button id="quick" type="button" aria-label="Быстрый матч 1 на 1" aria-describedby="quick-mode-note">Быстрый матч <span aria-hidden="true">→</span></button>
+      </div>
     </div>
-    <h2 id="arcade-modes-title" class="arcade-modes-title">Другие режимы <small>ЗМЕЙКА.IO 2.0</small></h2>
+    <h2 id="arcade-modes-title" class="arcade-modes-title">Выбери режим</h2>
     <div class="arcade-tiles" aria-labelledby="arcade-modes-title">
     <details id="room-directory" class="quick-lesson">
-      <summary class="arcade-tile"><strong><i aria-hidden="true">◈</i> Комнаты</strong><small>Найти, создать, войти по коду</small></summary>
+      <summary class="arcade-tile"><i class="arcade-tile-icon" aria-hidden="true">◈</i><span class="arcade-tile-copy"><strong>Комнаты</strong><small>Посмотреть, кто уже играет</small></span><i class="arcade-tile-chevron" aria-hidden="true">⌄</i></summary>
       <div class="room-directory-body">
         <p class="mode-note">Здесь открытые комнаты и комнаты с паролем. Скрытые комнаты доступны только по коду или ссылке.</p>
         <p id="room-directory-status" role="status" class="mode-note"></p>
@@ -85,6 +97,7 @@
           <p id="room-filter-status" class="mode-note" role="status" aria-atomic="true"></p>
         </div>
         <ul id="room-directory-rows" aria-label="Доступные комнаты"></ul>
+        <button id="room-directory-empty-open" class="secondary" type="button" aria-describedby="room-directory-status" hidden>Подготовить открытую комнату</button>
         <p id="room-directory-admission" class="mode-note" aria-hidden="true" hidden></p>
         <button id="room-directory-refresh-client" type="button" class="secondary" aria-describedby="lobby-status" hidden>Обновить страницу</button>
         <p id="room-directory-availability" class="mode-note" hidden></p>
@@ -97,9 +110,9 @@
         <button id="refresh-room-directory" type="button" class="secondary">Обновить список</button>
       </div>
     </details>
-      <button id="solo" class="arcade-tile" type="button" aria-describedby="training-best-preview"><strong><i aria-hidden="true">↗</i> Тренировка</strong><small>Два бота · без наград</small></button>
+      <button id="solo" class="arcade-tile" type="button" aria-describedby="training-best-preview"><i class="arcade-tile-icon" aria-hidden="true">↗</i><span class="arcade-tile-copy"><strong>Тренировка</strong><small>Два бота · без наград</small></span></button>
       <!-- shell-classic-entry -->
-      <button id="arcade-skins" class="arcade-tile" type="button" aria-haspopup="dialog" hidden><strong><i aria-hidden="true">◎</i> Облики</strong><small id="arcade-equipped">Собери свою змейку</small></button>
+      <button id="arcade-skins" class="arcade-tile" type="button" aria-haspopup="dialog" hidden><i class="arcade-tile-icon" aria-hidden="true">◎</i><span class="arcade-tile-copy"><strong>Облики</strong><small id="arcade-equipped">Собери свою змейку</small></span></button>
     </div>
     <nav class="arcade-links" aria-label="Игра и профиль">
       <button type="button" id="arcade-profile" hidden>◎ Профиль</button>
@@ -188,7 +201,7 @@
       <select id="room-mode" name="mode" aria-describedby="room-mode-details"><option value="timed">На время · 60 секунд</option><option value="sandbox">Свободная арена</option><option value="training">Тренировка · 2 бота, без наград</option></select>
       <div id="room-mode-details" class="mode-note">
         <span class="mode-timed"><!-- lobby-timed-copy --></span>
-        <span class="mode-sandbox">До 8 игроков, без ботов. Без таймера, рейтинга и наград.</span>
+        <span class="mode-sandbox">До 8 игроков, без ботов, с подсказкой о стене. Без таймера, рейтинга и наград.</span>
         <span class="mode-training">До 1 мин · 1–8 игроков и 2 бота. Без рейтинга и наград.</span>
       </div>
     </div>
@@ -212,6 +225,7 @@
       <input id="room-password" name="roomPassword" type="password" maxlength="64" autocomplete="off" disabled aria-describedby="room-password-note">
       <button id="room-password-toggle" class="secondary" type="button" aria-controls="room-password" hidden>Показать пароль</button>
       <small id="room-password-note" class="mode-note">От 6 до 64 символов.</small>
+      <button id="room-password-back" class="secondary" type="button" aria-controls="room-directory" hidden>Вернуться к списку комнат</button>
     </div>
     <div id="room-listing-preview" class="room-listing-preview" hidden>
       <p class="mode-note" id="room-listing-preview-note" role="status" aria-atomic="true"></p>
@@ -250,7 +264,7 @@
     <p id="leave-confirm-note">Матч не остановится. Ты вернёшься в меню, а соперники продолжат играть.</p>
     <div class="leave-confirm-actions"><button type="button" class="secondary" id="leave-cancel" autofocus>Остаться</button><button type="button" id="leave-accept">Выйти из матча</button></div>
   </dialog>
-  <div id="round-bar" class="round-bar" hidden><span id="round-goal">Закончи раунд с наибольшим счётом</span><strong id="round-clock" role="timer" aria-live="off" aria-label="Оставшееся время">1:00</strong></div>
+  <div id="round-bar" class="round-bar" hidden><span id="round-goal">Закончи раунд с наибольшим счётом</span><span id="round-live-summary" role="group" aria-label="Твой текущий счёт и место в раунде" hidden><span class="round-live-chip"><span>Счёт</span> <b id="round-live-score"></b></span><span class="round-live-chip"><span>Место</span> <b id="round-live-place"></b></span></span><span id="round-closing-mark" aria-hidden="true">Финиш</span><strong id="round-clock" role="timer" aria-live="off" aria-label="Оставшееся время">1:00</strong></div>
   <div class="arena">
     <ul id="gameplay-feed" aria-label="События арены" hidden></ul><span id="gameplay-announcement" role="status" aria-live="polite" aria-atomic="true"></span>
     <canvas id="board" width="1024" height="704" aria-label="Арена змейки" aria-describedby="arena-controls" tabindex="0"></canvas>
@@ -259,10 +273,11 @@
       <p id="wide-challenge-hud" role="status" aria-atomic="true" hidden></p>
       <p id="wide-challenge-guide" hidden></p>
     </div>
-    <div id="overlay" class="overlay" hidden><div class="notice"><p id="result-eyebrow" hidden>ИТОГИ РАУНДА</p><b id="overlay-text"></b><p id="settling-help" hidden>Выход из комнаты не отменит сохранение результата.</p><p id="result-context" hidden></p><p id="queued-next-round" role="status" hidden></p><p id="spectator-watch" role="status" hidden></p><button type="button" class="secondary" id="spectator-next" aria-describedby="spectator-watch" hidden>Следующая змейка</button><p id="round-link-note" role="status" hidden></p><section id="waiting-roster" role="group" aria-labelledby="waiting-roster-title" hidden><p id="waiting-roster-title"></p><p id="room-access-status" hidden></p><div id="room-host-connection" role="status" aria-atomic="true"></div><ul id="waiting-roster-list"></ul></section><div id="quick-wait" hidden><div aria-live="off">Ожидание: <span id="quick-elapsed" role="timer" aria-live="off">0:00</span></div><p id="quick-offer" role="status" aria-live="polite"></p><button type="button" id="quick-training" class="secondary" hidden>Отменить поиск и открыть тренировку</button></div><ol id="round-results" tabindex="0" aria-label="Итоги раунда" hidden></ol><p id="result-reward-note" hidden></p><button type="button" class="secondary" id="open-final-reward-profile" aria-haspopup="dialog" aria-controls="shell-profile" hidden>Награда и история</button><button type="button" class="secondary" id="open-guest-next-profile" aria-haspopup="dialog" aria-controls="shell-profile" aria-describedby="result-reward-note" hidden>Войти для следующих матчей</button><p id="training-lesson-recap" hidden></p><p id="training-best-note" hidden></p><p id="wide-challenge-recap" hidden></p><p class="room-action-cue" id="round-start-roster-note" hidden></p><p class="room-action-cue" id="round-start-cue" hidden></p><p class="room-action-cue" id="result-replay" hidden></p><button type="button" id="round-start" aria-describedby="round-start-roster-note round-start-cue result-replay" hidden>Начать раунд</button><button type="button" class="secondary" id="room-refresh-client" aria-describedby="status" hidden>Обновить страницу</button><div id="room-ready-controls" hidden><button type="button" class="secondary" id="room-ready-toggle" aria-pressed="false">Готов</button><small id="room-ready-status" role="status"></small></div><dl id="endless-recap" aria-label="Итог попытки" hidden><div><dt>Очки</dt><dd id="endless-recap-score"></dd></div><div><dt>Выбито змей</dt><dd id="endless-recap-kills"></dd></div><div><dt>Лучший счёт в комнате</dt><dd id="endless-recap-best"></dd></div></dl><p class="room-action-cue" id="respawn-cue" hidden></p><button type="button" id="respawn" aria-describedby="respawn-cue" hidden>Вернуться в бой</button></div></div>
+    <div id="overlay" class="overlay" hidden><div class="notice"><p id="result-eyebrow" hidden>ИТОГИ РАУНДА</p><b id="overlay-text"></b><p id="settling-help" hidden>Выход из комнаты не отменит сохранение результата.</p><p id="result-context" hidden></p><p id="queued-next-round" role="status" hidden></p><p id="spectator-watch" role="status" hidden></p><button type="button" class="secondary" id="spectator-next" aria-describedby="spectator-watch" hidden>Следующая змейка</button><p id="round-link-note" role="status" hidden></p><section id="waiting-roster" role="group" aria-labelledby="waiting-roster-title" hidden><p id="waiting-roster-title"></p><p id="room-access-status" hidden></p><div id="room-host-connection" role="status" aria-atomic="true"></div><ul id="waiting-roster-list"></ul></section><div id="quick-wait" hidden><!-- quick-wait-rules --><div aria-live="off">Ожидание: <span id="quick-elapsed" role="timer" aria-live="off">0:00</span></div><p id="quick-offer" role="status" aria-live="polite"></p><button type="button" id="quick-training" class="secondary" hidden>Отменить поиск и открыть тренировку</button></div><ol id="round-results" tabindex="0" aria-label="Итоги раунда" hidden></ol><p id="result-reward-note" hidden></p><button type="button" class="secondary" id="open-final-reward-profile" aria-haspopup="dialog" aria-controls="shell-profile" hidden>Награда и история</button><button type="button" class="secondary" id="open-guest-next-profile" aria-haspopup="dialog" aria-controls="shell-profile" aria-describedby="result-reward-note" hidden>Войти для следующих матчей</button><p id="training-lesson-recap" hidden></p><p id="training-best-note" hidden></p><p id="wide-challenge-recap" hidden></p><p class="room-action-cue" id="round-start-roster-note" hidden></p><p class="room-action-cue" id="round-start-cue" hidden></p><p class="room-action-cue" id="result-replay" hidden></p><button type="button" id="round-start" aria-describedby="round-start-roster-note round-start-cue result-replay" hidden>Начать раунд</button><button type="button" class="secondary" id="room-refresh-client" aria-describedby="status" hidden>Обновить страницу</button><div id="room-ready-controls" hidden><button type="button" class="secondary" id="room-ready-toggle" aria-pressed="false">Готов</button><small id="room-ready-status" role="status"></small></div><dl id="endless-recap" aria-label="Итог попытки" hidden><div><dt>Очки</dt><dd id="endless-recap-score"></dd></div><div><dt>Выбито змей</dt><dd id="endless-recap-kills"></dd></div><div><dt>Лучший счёт в комнате</dt><dd id="endless-recap-best"></dd></div></dl><p class="room-action-cue" id="respawn-cue" hidden></p><button type="button" id="respawn" aria-describedby="respawn-cue" hidden>Вернуться в бой</button></div></div>
   </div>
   <div class="hud foot"><div class="telemetry"><b id="score">0</b> <span id="score-unit">еда</span> <span id="gameplay-kills" hidden></span><br><span id="status" role="status"></span> · <span id="fps" aria-label="Частота кадров">FPS …</span><br><span id="response" title="От ввода до подтверждения в игровом обновлении. Это не сетевой пинг.">Отклик игры …</span><span id="link-quality" role="status" aria-live="polite"></span><small id="frame-detail" hidden title="Замер отрисовки в тренировке: интервалы между кадрами и паузы на переднем плане. Это не пинг."></small></div><ul id="scores" tabindex="0" aria-label="Твой счёт и соперники"></ul><button id="boost" type="button" aria-pressed="false">Рывок</button>
     <div id="training-lesson" class="training-lesson" role="group" aria-label="Урок с ботами" hidden>
+      <div class="lesson-stages" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <p id="training-lesson-text" role="status" aria-live="polite" aria-atomic="true"></p>
       <button id="training-lesson-close" type="button" class="secondary">Пропустить</button>
     </div>

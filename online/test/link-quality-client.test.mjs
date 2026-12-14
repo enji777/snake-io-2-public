@@ -10,9 +10,10 @@ function rig({estimator=true,markup=true,debt=false}={}){
  let now=10,seq=0;
  const node={textContent:''},jobs=new Map();
  const doc={hidden:false,getElementById:id=>id===selector&&markup?node:null};
- const scope={recovery:{...(estimator?{makeLinkQuality}:{}),...(debt?{makeSnapshotLag}:{})},document:doc,online:true,
+ const scope={recovery:{...(estimator?{makeLinkQuality}:{}),...(debt?{makeSnapshotLag}:{})},document:doc,online:true,quickPageParked:false,
   performance:{now:()=>now},setTimeout(fn,ms){jobs.set(++seq,{fn,at:now+ms});return seq;},
   clearTimeout(id){jobs.delete(id);}};
+ scope.deviceControlsUnavailable=()=>Boolean(scope.feedUnconfirmed);
  const embed=source.slice(source.indexOf('const linkQuality='),source.indexOf('const frames='));
  const {syncLinkQuality,resetLinkQuality}=runInNewContext(embed+'\n({syncLinkQuality,resetLinkQuality})',scope);
  const session={room:'ABCDEF',id:'Seat',mode:'timed'};
@@ -105,5 +106,23 @@ test('ACK badge expiry does not remove independent backlog advice',()=>{
  x.advance(6200);
  assert.equal(x.node.textContent,'Обновления игры запаздывают');
  x.scope.online=false;x.snapshot(6300,f(37));
+ assert.equal(x.node.textContent,'');
+});
+
+test('buffered arrivals cannot display lag advice during an unconfirmed feed epoch',()=>{
+ const x=rig({debt:true}),f=tick=>({...x.snap(),tick});
+ x.snapshot(100,f(0),null,true);
+ x.snapshot(700,f(1));x.snapshot(1240,f(9));
+ assert.equal(x.node.textContent,'Обновления игры запаздывают');
+ x.scope.feedUnconfirmed=true;
+ for(const [at,tick] of [[1800,10],[2350,18],[2900,19],[3450,27]])
+  x.snapshot(at,f(tick),x.ack(at-330));
+ assert.equal(x.node.textContent,'');
+ assert.equal(x.jobs.size,0);
+ x.scope.feedUnconfirmed=false;
+ x.snapshot(3500,f(28),x.ack(3100),true);
+ assert.equal(x.node.textContent,'','first confirmed frame begins a new epoch');
+ x.scope.quickPageParked=true;
+ x.snapshot(4000,f(29));
  assert.equal(x.node.textContent,'');
 });

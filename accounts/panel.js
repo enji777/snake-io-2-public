@@ -392,10 +392,11 @@ el('profile-links').addEventListener('click',event=>{
 const historyAction=el('history-more'), historyStatus=el('history-status'), historyList=el('matches');
 const historyTitle=el('history-title');
 const historyRefreshAction=el('history-refresh'),historyNewStatus=el('history-new-status');
-const historyArenaAction=el('history-arena');
+const historyArenaAction=el('history-arena'),historyFilterRetry=el('history-filter-retry');
 const historyArenaLabel=Object.freeze({night:'Ночной биом',ice:'Лёд'});
 let historyExpanded=false, historyNext=null, historyRequest=null, historyRestart=false, historyPreviewAtOpen=null;
-let historyArena='all',recentHistoryPainted=null;
+let requestedHistoryArena=null;
+let historyArena='all',recentHistoryPainted=null,failedHistoryArena=null;
 const recentHistory=()=>user?.recentMatches??[];
 function recentHistoryKey(arena=historyArena){
   const rows=recentHistory();
@@ -425,6 +426,13 @@ function paintHistoryAction(){
     (historyExpanded?!historyRestart&&historyNext===null:recentHistory().length<20);
   historyAction.textContent=!historyExpanded?'Открыть всю историю':historyRestart?'Открыть историю заново':'Показать ещё';
   historyAction.setAttribute?.('aria-disabled',String(historyRequest!==null));
+  if(historyFilterRetry){
+    const show=accountScope(user)!==null&&failedHistoryArena!==null;
+    historyFilterRetry.hidden=!show;
+    const label=failedHistoryArena==='all'?'Все арены':historyArenaLabel[failedHistoryArena];
+    historyFilterRetry.textContent=show?'Повторить: '+label:'Повторить выбор арены';
+    historyFilterRetry.setAttribute?.('aria-disabled',String(historyRequest!==null));
+  }
   // Older compatible HTML can still use the original pagination controls.
   if(historyRefreshAction&&historyNewStatus){
     const changed=historyChanged();
@@ -457,27 +465,36 @@ function paintRecentHistory(){
 }
 observeRecoveryPanelIdentity(()=>{
   historyRequest?.abort();
-  historyRequest=null;historyExpanded=false;historyNext=null;historyRestart=false;historyPreviewAtOpen=null;
-  historyArena='all';recentHistoryPainted=null;
+  historyRequest=null;requestedHistoryArena=null;historyExpanded=false;historyNext=null;historyRestart=false;historyPreviewAtOpen=null;
+  historyArena='all';recentHistoryPainted=null;failedHistoryArena=null;
   if(historyArenaAction)historyArenaAction.value='all';
   historyStatus.textContent='';
   historyList.replaceChildren();
 });
+function validHistoryRow(entry){
+  const whole=value=>Number.isSafeInteger(value)&&value>=0;
+  if(!entry||!Object.hasOwn(historyArenaLabel,entry.arena)||!whole(entry.players)||!whole(entry.coins))return false;
+  const time=typeof entry.time==='string'&&/^\d+$/.test(entry.time)?Number(entry.time):entry.time;
+  if(!whole(time)||time>8640000000000000)return false;
+  // Legacy payouts can name an account but omit the participant place.
+  if(entry.rank===null)return entry.score===null||whole(entry.score);
+  return whole(entry.rank)&&entry.rank>=1&&entry.rank<=entry.players&&whole(entry.score);
+}
 function readHistoryPage(body){
   const cursor=body?.nextCursor, rows=body?.matches;
   if(!Array.isArray(rows)||rows.length>20||
     (cursor!==null&&(typeof cursor!=='string'||!cursor||cursor.length>1024||rows.length===0))||
-    rows.some(entry=>!entry||!['string','number'].includes(typeof entry.time)||
-      !Number.isSafeInteger(Number(entry.time))||Number(entry.time)<0||Number(entry.time)>8640000000000000))
+    !rows.every(validHistoryRow))
     throw new Error('history_bad_response');
   return {cursor,rows};
 }
-async function loadHistory(reopen=false,arenaOverride){
+async function loadHistory(reopen=false,arenaOverride,filterRetry=false){
   const identity=panelIdentity,changing=arenaOverride!==undefined,arena=changing?arenaOverride:historyArena;
   if(identity.accountId===null||(changing?arena!=='all'&&!Object.hasOwn(historyArenaLabel,arena):
       historyRequest||(reopen?!historyChanged():historyAction.hidden)))return;
   if(changing){
-    historyRequest?.abort();historyRequest=null;
+    historyRequest?.abort();historyRequest=null;requestedHistoryArena=null;
+    if(!filterRetry)failedHistoryArena=null;
     if(arena===historyArena){historyStatus.textContent='';paintHistoryAction();return;}
   }
   const before=changing||reopen||historyRestart?null:historyNext;
@@ -485,7 +502,8 @@ async function loadHistory(reopen=false,arenaOverride){
   const controller=new AbortController();
   const same=()=>historyRequest===controller&&panelIdentity===identity&&!controller.signal.aborted;
   const timer=setTimeout(()=>controller.abort(),10000);
-  historyRequest=controller;paintHistoryAction();historyStatus.textContent='Загружаю матчи…';
+  historyRequest=controller;requestedHistoryArena=changing?arena:null;
+  paintHistoryAction();historyStatus.textContent='Загружаю матчи…';
   try{
     const params=[];
     if(arena!=='all')params.push('arena='+arena);
@@ -495,6 +513,7 @@ async function loadHistory(reopen=false,arenaOverride){
     });
     if(!same())return;
     if(response.status===401||(response.ok&&response.headers.get('X-Snake-Account-Id')!==String(identity.accountId))){
+      failedHistoryArena=null;
       historyStatus.textContent='Не удалось подтвердить аккаунт. Обновляю профиль.';
       void refresh();
       return;
@@ -515,6 +534,10 @@ async function loadHistory(reopen=false,arenaOverride){
       historyPreviewAtOpen=previewAtRequest;
     }else for(const row of rows)historyList.append(row);
     historyArena=arena;historyExpanded=true;historyNext=page.cursor;historyRestart=false;
+    if(changing){
+      failedHistoryArena=null;
+      if(historyFilterRetry&&document.activeElement===historyFilterRetry)historyArenaAction?.focus();
+    }
     paintHistoryTitle();
     paintHistoryEmpty(historyList.children.length===0);
     historyStatus.textContent=changing?(rows.length?'Загружено матчей: '+rows.length+'.':''):
@@ -527,19 +550,43 @@ async function loadHistory(reopen=false,arenaOverride){
       target.focus();
     }
   }catch{
-    if(historyRequest===controller&&panelIdentity===identity)
-      historyStatus.textContent='Не удалось загрузить матчи. Попробуй ещё раз.';
+    if(historyRequest===controller&&panelIdentity===identity){
+      if(changing)failedHistoryArena=arena;
+      historyStatus.textContent=changing&&historyFilterRetry?
+        'Не удалось изменить арену. Показана последняя загруженная история.':
+        'Не удалось загрузить матчи. Попробуй ещё раз.';
+    }
   }finally{
     clearTimeout(timer);
     if(historyRequest===controller){
-      historyRequest=null;
+      historyRequest=null;requestedHistoryArena=null;
       if(changing&&historyArenaAction)historyArenaAction.value=historyArena;
       paintHistoryAction();
     }
   }
 }
+function retireHistoryRead(){
+  if(!historyRequest)return;
+  // Don't append or refocus from a read that was still open when the
+  // player left the page. Preserve the last confirmed filter and cursor.
+  const retired=historyRequest,arena=requestedHistoryArena;
+  historyRequest=null;requestedHistoryArena=null;
+  retired.abort();
+  if(arena!==null){
+    failedHistoryArena=arena;
+    if(historyArenaAction)historyArenaAction.value=historyArena;
+  }
+  historyStatus.textContent=arena!==null&&historyFilterRetry?
+    'Загрузка прервалась. Можно повторить выбор арены.':
+    'Загрузка прервалась. Можно загрузить матчи ещё раз.';
+  paintHistoryAction();
+}
 historyAction.onclick=()=>loadHistory();
 if(historyArenaAction)historyArenaAction.onchange=()=>loadHistory(false,historyArenaAction.value);
+if(historyFilterRetry)historyFilterRetry.onclick=()=>{
+  if(historyRequest||failedHistoryArena===null)return;
+  return loadHistory(false,failedHistoryArena,true);
+};
 if(historyRefreshAction)historyRefreshAction.onclick=()=>loadHistory(true);
 function paintEarningGuides(user){
   const hint=el('shop-earning-guide'), rules=user?.earningRules;
@@ -825,8 +872,8 @@ async function refresh({entryIntent=null,ambient=false}={}){
     if(entryIntent){entryIntent.discard();initialProfileReadPending=false;}
   }
 }
-if(profileReadRetry)profileReadRetry.onclick=async()=>{
-  if(profileReadRetry.hidden||manualProfileReadPending||inFlight)return;
+async function retryProfileRead(){
+  if(!profileReadRetry||profileReadRetry.hidden||manualProfileReadPending||inFlight)return;
   manualProfileReadPending=true;
   profileReadRetry.setAttribute('aria-disabled','true');
   try{await refresh();}
@@ -834,9 +881,19 @@ if(profileReadRetry)profileReadRetry.onclick=async()=>{
     profileReadRetry.removeAttribute('aria-disabled');
     manualProfileReadPending=false;
   }
-};
+}
+if(profileReadRetry)profileReadRetry.onclick=retryProfileRead;
+// A failed first read leaves no user for the regular refresh timer. A
+// reconnect can recover that read without reloading or retrying any action.
+window.addEventListener('online',()=>{
+  if(document.visibilityState!=='visible'||profileGateClosed)return;
+  void retryProfileRead();
+  if(catalogState==='failed')void loadCatalog();
+});
+window.addEventListener('pagehide',retireHistoryRead);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible')void refresh({ambient:true});
+  else if(document.visibilityState==='hidden')retireHistoryRead();
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)void refresh({ambient:true});});
 window.addEventListener('focus',()=>{

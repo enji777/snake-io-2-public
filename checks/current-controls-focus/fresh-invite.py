@@ -63,16 +63,41 @@ with sync_playwright() as pw,pw.chromium.launch(executable_path=os.environ['CHRO
         visitor.locator('#submit').tap()
         expect(visitor.locator('#lobby-find-active-room')).to_be_visible()
         assert len(joins)==1 and 'nextRound' not in joins[0]
+        path=origin+'/rooms'
+        mode='bad-other'
+        def partial(route):
+            source=route.fetch(max_redirects=0)
+            rows=source.json()['rooms']
+            selected=next(row for row in rows if row['code']==room)
+            extra={'code':'ABCDEF' if room!='ABCDEF' else 'BCDEFG'} if mode=='bad-other' else {
+                **selected,'players':selected['players']+1}
+            route.fulfill(response=source,json={'rooms':[selected,extra]})
+        visitor.route(path,partial)
         visitor.locator('#lobby-find-active-room').tap()
+        expect(visitor.locator('#room-directory-status')).to_contain_text('Часть комнат не удалось загрузить')
         expect(card).to_be_visible()
         expect(card).to_be_focused()
         expect(card).to_have_attribute('data-invited-room','')
         expect(visitor.locator('#room-directory-link-target')).to_contain_text(room)
-        expect(visitor.locator('#room-filter-query')).to_have_value(room)
+        expect(visitor.locator('#room-filter-query')).to_have_value('другая комната')
         expect(card).to_contain_text('Идёт раунд')
         expect(card).to_contain_text('На следующий раунд')
-        expect(visitor.locator('#room-directory-availability')).to_have_text('Войти сейчас: 0 · На следующий раунд: 1')
+        expect(visitor.locator('#room-directory-availability')).to_be_hidden()
         assert len(joins)==1
+        notice=visitor.locator('#room-directory-link-target')
+        refresh=visitor.locator('#refresh-room-directory')
+        mode='conflict'
+        refresh.tap()
+        expect(card).to_contain_text('Доступность не подтверждена')
+        expect(notice).to_be_hidden()
+        assert card.get_attribute('data-invited-room') is None
+        card.press('Enter')
+        assert len(joins)==1
+        visitor.unroute(path,partial)
+        refresh.tap()
+        expect(notice).to_be_visible()
+        expect(card).to_have_attribute('data-invited-room','')
+        expect(visitor.locator('#room-directory-availability')).to_have_text('Войти сейчас: 0 · На следующий раунд: 1')
         card.tap()
         expect(visitor.locator('#room-password')).to_be_focused()
         assert len(joins)==1
@@ -124,4 +149,4 @@ with sync_playwright() as pw,pw.chromium.launch(executable_path=os.environ['CHRO
         expect(visitor.locator('#friend-code')).to_have_value(room)
         assert len(joins)==1 and 'nextRound' not in joins[0]
 print(json.dumps(dict(width=320, gateKeptRoomCode=True, clipboardCodeOnly=True, filteredExactCardFocused=True,
-                      explicitListedReservation=True, excludedFromPreviousFinal=True, hiddenRoomNotExposed=True, closedRoomHintUpdated=True)))
+                      partialInviteResolvedAndConflictBlocked=True, explicitListedReservation=True, excludedFromPreviousFinal=True, hiddenRoomNotExposed=True, closedRoomHintUpdated=True)))

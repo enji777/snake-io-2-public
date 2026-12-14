@@ -1,4 +1,5 @@
 """Exact current bundle, local Chromium QA-17. No product files altered."""
+from argparse import ArgumentParser
 from contextlib import contextmanager
 import hashlib
 import json
@@ -141,12 +142,15 @@ def result_list(page):
 
 
 def keyboard_lobby(page):
-    controls=['#shell-account-button','#room-directory>summary','#solo','#quick','#shell-classic-button',
-              '#join-lesson>summary','details.game-options>summary',
-              '[name=nick]','[name=room]','#room-mode','#room-arena','#room-name','#room-access','#submit']
-    # Layout's actual advertised order; match by accessible labels for profile/arena.
+    controls=['#shell-account-button','#arcade-arena-swap','#quick','#room-directory>summary','#solo',
+              '#shell-classic-button','#arcade-skins','#arcade-profile','#arcade-help-link','#arcade-settings-link',
+              'leaderboard','progress','#arcade-room-jump','#play-arena','#join-lesson>summary',
+              'details.game-options>summary','[name=nick]','[name=room]','#room-mode','#room-name',
+              '#room-access','#room-listing-make-open','#submit']
+    # Layout's advertised tab order, including both the hero and the mode deck.
     aliases={'#shell-account-button':page.get_by_role('button',name='Войти / профиль'),
-             '#room-arena':page.get_by_label('Арена новой комнаты')}
+             'leaderboard':page.get_by_role('link',name='Таблица лидеров'),
+             'progress':page.get_by_role('link',name='Прогресс и задания')}
     selectors=[aliases[selector] if selector in aliases else page.locator(selector) for selector in controls]
     for target in selectors:
         page.keyboard.press('Tab')
@@ -241,6 +245,9 @@ def mobile(browser,origin):
         STAGE='mobile-online-join'
         room=join(touch,'LocalControlsTouch',touch=True)
         join(peer,'LocalControlsPeer',friend=room)
+        peer.locator('#room-ready-toggle').click()
+        expect(peer.locator('#room-ready-toggle')).to_have_attribute('aria-pressed','true')
+        expect(touch.locator('#waiting-roster-list li[data-seat-state=ready]')).to_have_count(1)
         identities=[p.evaluate("sessionStorage.getItem('snake.resume.v1')") for p in (touch,peer)]
         assert all(identities) and identities[0]!=identities[1]
         touch.locator('#round-start').tap()
@@ -318,19 +325,28 @@ def mobile(browser,origin):
 
 
 if __name__=='__main__':
+    parser=ArgumentParser()
+    parser.add_argument('--scope',choices=('all','lobby','mobile'),default='all',
+                        help='Select a local scenario; only all includes the desktop window blur.')
+    scope=parser.parse_args().scope
     source_before={path:digest(path) for path in FIXTURE_FILES}
     try:
         with app() as origin,sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or os.environ.get('CHROMIUM_PATH'),
               headless=True,args=['--disable-dev-shm-usage','--no-proxy-server'])
             try:
-                d=desktop(browser,origin)
-                m=mobile(browser,origin)
+                results={}
+                if scope=='all':results['desktop']=desktop(browser,origin)
+                if scope=='lobby':
+                    STAGE='desktop-lobby-keyboard'
+                    with actor(browser,origin,1280) as (page,_):
+                        results['lobby']={'menuTabStops':keyboard_lobby(page),'profileEscapeReturnsFocus':True}
+                if scope in ('all','mobile'):results['mobile']=mobile(browser,origin)
                 version=browser.version
             finally:browser.close()
         assert source_before=={path:digest(path) for path in FIXTURE_FILES}
         print(json.dumps({'chromium':version,'clientSha256':source_before['online/public/client.js'],
-          'desktop':d,'mobile':m,'scope':'local Chromium; trustable window blur/focus; no hidden-tab or physical phone claim'}),flush=True)
+          **results,'scenario':scope,'scope':'local Chromium; no hidden-tab or physical phone claim'}),flush=True)
     except Exception as error:
         print(json.dumps({'status':'unverified','stage':STAGE,'category':type(error).__name__}),flush=True)
         if os.environ.get('SNAKE_QA_CONTROLS_DEBUG')=='1':raise

@@ -38,20 +38,20 @@ test('only strict booleans are persisted and OS motion preference cannot be over
 });
 
 test('keyboard controls do not intercept native fields and release on UI focus',()=>{
- const events={},doc={},canvas={},body={},boost={},nativeControl={},sync=[],angles=[];
- const scope={canvas,boostControl:boost,document:Object.assign(doc,{body,addEventListener:(name,fn)=>events['doc'+name]=fn}),
+ const events={},doc={},canvas={},body={},boost={},nativeControl={},sync=[],angles=[],marker={hidden:false};
+ const scope={canvas,touchAimMarker:marker,boostControl:boost,document:Object.assign(doc,{body,addEventListener:(name,fn)=>events['doc'+name]=fn}),
   gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},snapshot:{players:[{id:'own',alive:true}]},roundPlaying:()=>true,boostKeys:new Set(),keys:new Set(),steeringSource:null,
   syncBoostInput:()=>sync.push([...scope.boostKeys]),setAngle:v=>angles.push(v),
   $:()=>null,clearGameInput(){scope.boostKeys.clear();scope.keys.clear();sync.push([]);}};
  runInNewContext(client.slice(client.indexOf('const directions='),client.indexOf('function aim(')),scope);
  const event=(code,target)=>({code,target,prevented:false,preventDefault(){this.prevented=true;}});
  const native=event('Space',nativeControl);events.keydown(native);assert.equal(native.prevented,false);
- events.keydown(event('KeyA',nativeControl));assert.deepEqual(angles,[]);
+ events.keydown(event('KeyA',nativeControl));assert.deepEqual(angles,[]);assert.equal(marker.hidden,false);
  const arena=event('Space',canvas);events.keydown(arena);assert.equal(arena.prevented,true);assert.deepEqual(sync.at(-1),['Space']);
  events.docfocusin({target:nativeControl});assert.deepEqual(sync.at(-1),[]);
  events.keydown(event('Enter',boost));assert.deepEqual(sync.at(-1),['Enter']);
  events.keyup(event('Enter',boost));assert.deepEqual(sync.at(-1),[]);
- events.keydown(event('ArrowRight',canvas));assert.equal(angles.at(-1),0);
+ events.keydown(event('ArrowRight',canvas));assert.equal(angles.at(-1),0);assert.equal(marker.hidden,true);
  events.keydown(event('ArrowUp',canvas));assert.equal(angles.at(-1),-Math.PI/4);
  events.keydown(event('KeyD',canvas));assert.equal(angles.at(-1),-Math.PI/4);
  events.keydown(event('KeyA',canvas));assert.equal(angles.at(-1),-Math.PI/2);
@@ -133,7 +133,7 @@ test('touch marker is local, opt-in and clamped without claiming another finger'
 test('keyboard steering does not require boost but still requires a live own seat and usable connection',()=>{
  const events={},canvas={},boostControl={disabled:true},body={},angles=[],boosts=[];
  const own={id:'own',alive:true};
- const scope={canvas,boostControl,document:{body,addEventListener(){}},
+ const scope={canvas,boostControl,touchAimMarker:null,document:{body,addEventListener(){}},
   addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},
   snapshot:{players:[own]},roundPlaying:()=>true,gameInputPageActive:()=>true,
   keys:new Set(),boostKeys:new Set(),steeringSource:null,
@@ -143,13 +143,30 @@ test('keyboard steering does not require boost but still requires a live own sea
   const e={code,target,prevented:false,preventDefault(){this.prevented=true}};
   events.keydown(e);events.keyup(e);return e.prevented;
  };
- assert.equal(press('Space'),false);assert.equal(press('Enter',boostControl),false);
- assert.deepEqual(boosts,[]);
+ assert.equal(press('Space'),true,'live arena reserves Space without an available boost');
+ assert.equal(press('Space',body),true,'live game body does not scroll either');
+ assert.equal(press('Space',{}),false,'unrelated focused controls keep normal Space');
+ assert.equal(press('Enter',boostControl),false,'unavailable Enter remains unchanged');
+ assert.deepEqual(boosts,[],'no boost hold or release is dispatched at zero mass');
  assert.equal(press('ArrowUp'),true);assert.equal(press('KeyA'),true);
  assert.deepEqual(angles,[-Math.PI/2,Math.PI]);
- own.alive=false;assert.equal(press('ArrowDown'),false);
- own.alive=true;scope.gameInputPageActive=()=>false;assert.equal(press('ArrowDown'),false);
- scope.gameInputPageActive=()=>true;scope.roundPlaying=()=>false;assert.equal(press('ArrowDown'),false);
- scope.roundPlaying=()=>true;scope.snapshot=null;assert.equal(press('ArrowDown'),false);
+ own.alive=false;assert.equal(press('ArrowDown'),false);assert.equal(press('Space'),false);
+ own.alive=true;scope.gameInputPageActive=()=>false;assert.equal(press('ArrowDown'),false);assert.equal(press('Space'),false);
+ scope.gameInputPageActive=()=>true;scope.roundPlaying=()=>false;assert.equal(press('ArrowDown'),false);assert.equal(press('Space'),false);
+ scope.roundPlaying=()=>true;scope.snapshot=null;assert.equal(press('ArrowDown'),false);assert.equal(press('Space'),false);
  assert.equal(angles.length,2);
+ assert.deepEqual(boosts,[]);
+ scope.snapshot={players:[own]};boostControl.disabled=false;
+ assert.equal(press('Space'),true);assert.deepEqual(boosts,[1,0],'available boost still presses and releases');
+});
+
+test('media changes use one modern or legacy listener, without requiring an event API',()=>{
+ const source=client.slice(client.indexOf('function watchMediaQuery('),client.indexOf('watchMediaQuery(reduced,'));
+ const watch=runInNewContext(source+'\nwatchMediaQuery');
+ const listener=()=>{};
+ const calls=[];
+ watch({addEventListener(...args){calls.push(args);},addListener(){assert.fail('duplicate media handler');}},listener);
+ watch({addListener(...args){calls.push(args);}},listener);
+ assert.doesNotThrow(()=>watch({},listener));
+ assert.deepEqual(calls,[['change',listener],[listener]]);
 });

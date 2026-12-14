@@ -11,7 +11,14 @@ def check(browser,root,arena,touch):
         expect(page.locator('#status')).to_have_text('В сети')
         page.locator('#round-start').click()
         lesson=page.locator('#training-lesson-text')
+        strip=page.locator('#training-lesson')
+        bars=strip.locator('.lesson-stages i')
         expect(lesson).to_contain_text('1/4')
+        expect(strip).to_have_attribute('data-step','turn')
+        expect(bars).to_have_count(4)
+        filled=lambda:bars.evaluate_all("nodes=>nodes.map(e=>getComputedStyle(e).backgroundColor)")
+        before=filled()
+        assert before[0]!=before[1] and len(set(before[1:]))==1,before
         board=page.locator('#board')
         expect(page.locator('#boost')).to_be_enabled()
         page.wait_for_function("() => qaControls.frame?.self?.alive")
@@ -20,6 +27,9 @@ def check(browser,root,arena,touch):
         accepted(page,lambda:page.keyboard.down('ArrowDown'),False,lambda command:command['angle']>1)
         page.keyboard.up('ArrowDown')
         expect(lesson).to_contain_text('3/4 · Коротко нажми',timeout=6500)
+        expect(strip).to_have_attribute('data-step','boost')
+        progress=filled()
+        assert progress[0]==progress[1] and progress[2]==before[0] and progress[3]==before[1],progress
         boost=page.locator('#boost')
         if touch:
             dev=page.context.new_cdp_session(page)
@@ -49,6 +59,12 @@ def check(browser,root,arena,touch):
         expect(lesson).not_to_contain_text('4/4')
         accepted(page,up,False,lambda c:c['seq']>second['seq'])
         expect(lesson).to_contain_text('4/4')
+        expect(strip).to_have_attribute('data-step','hazard')
+        finish=filled()
+        assert finish[:3]==[progress[0]]*3 and finish[3]==before[0],finish
+        assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+        page.locator('#training-lesson-close').click()
+        expect(strip).to_be_hidden()
         assert ops==['room','start-round']
         return dict(arena=arena,touch=touch,heldStillStepThree=True,cancelNotSuccess=True,releasedAndAccepted=True)
 

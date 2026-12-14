@@ -58,5 +58,5 @@ test('free arena shows confirmed spawn and respawn protection, never during an u
  h.awaiting=false;
  h.paintSpawnProtection(frame,protectedHead);assert.equal(h.badges[0].hidden,false);
  h.paintSpawnProtection();assert.equal(h.badges[0].hidden,true);
- assert.match(source,/noteBrowserOffline\(\);parkSnapshotMusic\(\);resetFrameTiming\(\);paintTrainingPowers\(\)/);
+ assert.match(source,/noteBrowserOffline\(\);hideLiveGameCues\(\);parkSnapshotMusic\(\);resetFrameTiming\(\);paintTrainingPowers\(\)/);
 });

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {gameplayFeed,gameplayBoost,gameplayPowers,gameplayPowerStates,gameplayZoom,cameraView} from '../online/public/motion.js';
 
 test('v2 feed is bounded, de-duplicates and distinguishes players with the same name',()=>{
@@ -50,4 +52,37 @@ test('power chips use only current live authoritative timers and stable icon ide
  for(const phase of ['waiting','countdown','finished','settling'])assert.deepEqual(gameplayPowerStates({...frame,round:{phase}},p),[]);
  assert.deepEqual(gameplayPowerStates(frame,{alive:true,magnetMs:-5,speedMs:'1',doubleMs:0}),[]);
  assert.deepEqual(gameplayPowerStates(frame,{...p,alive:false}),[]);
+});
+
+test('v2 live feed hides during disconnection and only fresh events are announced after recovery',()=>{
+ const source=readFileSync(new URL('../online/public/client.js',import.meta.url),'utf8');
+ const start=source.indexOf('let lastGameplayAnnouncement'),end=source.indexOf('// Available only',start);
+ const announcements=[],list={hidden:true,children:[],replaceChildren(...nodes){this.children=nodes;}};
+ const announcement={get textContent(){return announcements.at(-1)??'';},
+  set textContent(value){announcements.push(value);}};
+ const scope={online:true,gameInputPageActive:()=>true,
+  document:{hidden:false,createElement:()=>({})},motion:{gameplayFeed},
+  $:id=>id==='gameplay-feed'?list:announcement};
+ const hooks=runInNewContext(source.slice(start,end)+'\n({paintGameplayFeed,hideGameplayFeed:typeof hideGameplayFeed==="function"?hideGameplayFeed:()=>{}})',scope);
+ const event=(tick,victim)=>({rules:'v2',tick,feed:[{tick,victim,cause:'wall'}]});
+ hooks.paintGameplayFeed(event(1,'Первый'),1000);
+ assert.equal(list.hidden,false);
+ assert.equal(announcement.textContent,'Первый · удар о стену');
+ scope.gameInputPageActive=()=>false;
+ hooks.hideGameplayFeed();
+ hooks.paintGameplayFeed(event(2,'Буфер'),2500);
+ assert.equal(list.hidden,true);
+ assert.equal(announcement.textContent,'');
+ assert.equal(announcements.some(text=>text.startsWith('Буфер')),false);
+ scope.gameInputPageActive=()=>true;
+ hooks.paintGameplayFeed(event(1,'Первый'),3000);
+ assert.equal(list.hidden,false);
+ assert.deepEqual(list.children.map(x=>x.textContent),['Первый · удар о стену']);
+ assert.equal(announcement.textContent,'');
+ hooks.paintGameplayFeed(event(3,'Новый'),4500);
+ assert.equal(announcement.textContent,'Новый · удар о стену');
+ hooks.paintGameplayFeed(null,5000);
+ assert.equal(list.hidden,true);
+ assert.equal(list.children.length,0);
+ assert.equal(announcement.textContent,'');
 });

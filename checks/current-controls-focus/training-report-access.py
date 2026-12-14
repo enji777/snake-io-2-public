@@ -80,6 +80,35 @@ def scenario(browser, origin, width, touch):
         expect(shortcut).to_be_visible()
         expect(report).to_be_hidden()
         assert 'Отклик игры:' in report.input_value()
+        original_report = report.input_value()
+        page.locator('#room-mode').select_option('timed')
+        with page.expect_response(lambda response: response.url == origin + '/room'
+                                  and response.request.method == 'POST') as admitted:
+            activate(page.locator('#submit'))
+        assert admitted.value.status == 201, admitted.value.status
+        expect(page.locator('#game')).to_be_visible()
+        expect(page.locator('#status')).to_have_text('В сети')
+        page.evaluate("""() => {
+          const room=JSON.parse(sessionStorage.getItem('snake.resume.v1')).room;
+          (window.qaControlsExpectedClosedStreams ??= new Set()).add('/room/'+room+'/stream');
+        }""")
+        activate(page.locator('#leave'))
+        expect(page.locator('#lobby')).to_be_visible(timeout=5000)
+        expect(shortcut).to_be_visible()
+        assert report.input_value() == original_report
+
+        activate(page.locator('#solo'))
+        expect(page.locator('#game')).to_be_visible()
+        expect(page.locator('#status')).to_have_text('В сети')
+        page.evaluate("""() => {
+          const room=JSON.parse(sessionStorage.getItem('snake.resume.v1')).room;
+          (window.qaControlsExpectedClosedStreams ??= new Set()).add('/room/'+room+'/stream');
+        }""")
+        # Leave before starting a new measured round: it has no new evidence.
+        activate(page.locator('#leave'))
+        expect(page.locator('#lobby')).to_be_visible(timeout=5000)
+        expect(shortcut).to_be_visible()
+        assert report.input_value() == original_report
 
         page.evaluate('(text) => navigator.clipboard.writeText(text)', CLIPBOARD_SENTINEL)
         stored = page.evaluate(STORE)
@@ -104,6 +133,32 @@ def scenario(browser, origin, width, touch):
         expect(report).to_be_visible()
         expect(shortcut).to_be_hidden()
 
+        # Close settings while a genuine click is waiting for the browser.
+        # The requested write cannot be undone, but its feedback must not
+        # reappear on return. No other write should be requested automatically.
+        page.evaluate("""() => {
+          const clipboard = navigator.clipboard;
+          window.qaCopyCalls = 0;
+          Object.defineProperty(clipboard, 'writeText', {configurable:true, value: () => {
+            window.qaCopyCalls++;
+            return new Promise(resolve => {window.qaResolveCopy = resolve;});
+          }});
+        }""")
+        activate(copy)
+        page.wait_for_function('window.qaCopyCalls === 1')
+        activate(summary)
+        expect(shortcut).to_be_visible()
+        page.evaluate("""async () => {
+          window.qaResolveCopy();
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          delete navigator.clipboard.writeText;
+        }""")
+        assert feedback.inner_text() == ''
+        assert page.evaluate('window.qaCopyCalls') == 1
+        activate(summary)
+        expect(report).to_be_visible()
+        expect(feedback).to_be_empty()
+
         # Copy is deliberate; opening and discarding cannot perform that action.
         value = report.input_value()
         activate(copy)
@@ -127,7 +182,7 @@ def scenario(browser, origin, width, touch):
         expect(shortcut).to_be_hidden()
         assert observed == [], observed
         return {'viewport': width, 'touchSseAck': touch, 'keyboardEnter': not touch,
-                'shortcutFocusesCopy': True, 'manualCopyOnly': True,
+                'shortcutFocusesCopy': True, 'manualCopyOnly': True, 'survivesOrdinaryRoom': True, 'survivesEmptyTraining': True,
                 'discardClearsReportAndReturnsFocus': True, 'localRequests': len(observed)}
 
 

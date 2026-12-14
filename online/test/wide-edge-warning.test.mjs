@@ -92,6 +92,20 @@ test('death, final, disconnect and hidden tabs reset warning; old renderer remai
  assert.equal(old.created.length,0);assert.equal(old.magnet[0][1],own);
 });
 
+test('free arena shows the wall cue only with current data, without extra training powers or timed advantage',()=>{
+ const {context:c,created,magnet,shield}=uiHarness();
+ const arena={rules:'v1'};
+ c.session={mode:'sandbox'};
+ c.paintTrainingPowers(arena,own);
+ assert.equal(created[0].hidden,false);
+ c.awaiting=true;c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,true);
+ c.awaiting=false;c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,false);
+ c.paintTrainingPowers(arena,{...own,alive:false});assert.equal(created[0].hidden,true);
+ c.session={mode:'timed'};c.paintTrainingPowers(active,own);assert.equal(created[0].hidden,true);
+ c.session={mode:'sandbox',quick:true};c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,true);
+ assert.deepEqual(magnet.at(-1),[null,null]);assert.deepEqual(shield.at(-1),[null,null]);
+});
+
 test('the Endless minimap legend needs a supported renderer and a fresh living arena seat',()=>{
  const {context:c}=uiHarness();
  const endless={rules:'v2'};

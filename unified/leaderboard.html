@@ -20,6 +20,7 @@ button{font:inherit;color:var(--muted);background:none;border:0;border-radius:9p
 button[aria-pressed="true"]{background:var(--line);color:var(--text);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 table{width:100%;border-collapse:collapse}
+.board-scope{text-align:left;padding:9px 12px;color:var(--text);background:var(--card);border-bottom:1px solid var(--line);font-size:.875rem;overflow-wrap:anywhere}
 th,td{padding:10px 12px;text-align:right;white-space:nowrap}
 th:nth-child(2),td:nth-child(2){text-align:left;width:100%;white-space:normal;word-break:break-word}
 th{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--line)}
@@ -31,12 +32,12 @@ tr.top1 td.place{color:var(--gold)}
 .note{margin-top:14px;color:var(--muted);font-size:.9rem}
 @media (max-width:480px){
  table{table-layout:fixed}
- th,td{padding:9px 5px;white-space:normal;overflow-wrap:anywhere}
+ th,td{padding:9px 4px;white-space:normal;overflow-wrap:anywhere}
+ th{font-size:.72rem;letter-spacing:.02em}
+ td:not(:nth-child(2)){font-size:.9rem;font-variant-numeric:tabular-nums}
  th:nth-child(1){width:10%}
- th:nth-child(2){width:34%}
- th:nth-child(3){width:26%}
- th:nth-child(4){width:30%}
- th:nth-child(5),td:nth-child(5){display:none}
+ th:nth-child(2){width:33%}
+ th:nth-child(n+3){width:19%}
 }
 .beta-storage-note{margin:0;padding:10px 12px;color:#ffe7a7;background:#30291d;border:1px solid #756237;border-radius:10px;font-size:.9rem;overflow-wrap:anywhere}
 .beta-storage-note{margin-top:14px}
@@ -63,13 +64,14 @@ tr.top1 td.place{color:var(--gold)}
 </div>
 <div class="card">
 <table>
+<caption class="board-scope" id="board-scope">Последние 7 дней · Все арены</caption>
 <thead><tr><th scope="col">#</th><th scope="col">Игрок</th><th scope="col">Победы</th><th scope="col">Рекорд</th><th scope="col">Матчи</th></tr></thead>
 <tbody id="rows"></tbody>
 </table>
 <div class="status" id="status" role="status">Загружаем…</div>
 <button type="button" class="retry" id="leaderboard-retry" hidden>Повторить загрузку</button>
 </div>
-<p class="note">Считаются обычные матчи на время с вошедшим аккаунтом. Имя для таблицы задаётся на странице «Прогресс», логины здесь не показываются. Для победы в таблице нужно первое место, не менее 5 очков в итогах и хотя бы два участника. Не больше трёх побед в день против того же состава. Быстрый матч, тренировка, бесконечная арена и гостевые игры в таблицу не попадают.</p>
+<p class="note">Считаются обычные матчи на время с вошедшим аккаунтом. Имя для таблицы задаётся на странице «Прогресс», логины здесь не показываются. Для победы в таблице нужно первое место, не менее 5 очков в итогах и хотя бы два участника. Разделённое первое место тоже может засчитаться. Не больше трёх побед за сутки по UTC против того же состава, независимо от арены. Быстрый матч, тренировка, бесконечная арена и гостевые игры в таблицу не попадают.</p>
 </main>
 <script type="module" src="/leaderboard.js"></script>
 </body>

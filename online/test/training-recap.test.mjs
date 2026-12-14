@@ -9,14 +9,22 @@ const source=client.slice(client.indexOf('const lessonEntry='),client.indexOf('f
 const fixture=()=>{
  const elements=new Map();
  const $=name=>{
-  if(!elements.has(name))elements.set(name,{hidden:true,dataset:{},textContent:''});
+  if(!elements.has(name)){
+   const attrs=new Map();
+   elements.set(name,{hidden:true,dataset:{},textContent:'',
+    hasAttribute:key=>attrs.has(key),setAttribute:(key,value)=>attrs.set(key,value),removeAttribute:key=>attrs.delete(key)});
+  }
   return elements.get(name);
  };
- const stage={session:{training:true},online:true,document:{hidden:false,activeElement:null},$,focusArena(){}};
+ const stage={session:{id:'local-seat',training:true},online:true,inputActive:true,snapshot:null,
+  document:{hidden:false,activeElement:null},$,focusArena(){},gameInputPageActive:()=>stage.inputActive};
  const api=runInNewContext(source+
   '\n({arm(value){lesson=value;lesson.start();},paintTrainingLesson,resetTrainingLesson})',stage);
- const frame=(number,phase,own={})=>api.paintTrainingLesson({round:{number,phase}},
-  {alive:true,ack:0,turn:0,heading:0,score:0,boost:false,...own});
+ const frame=(number,phase,own={})=>{
+  const player={id:stage.session.id,alive:true,ack:0,turn:0,heading:0,score:0,boost:false,...own};
+  stage.snapshot={round:{number,phase},players:[player]};
+  api.paintTrainingLesson(stage.snapshot,player);
+ };
  return {api,stage,frame,$};
 };
 
@@ -66,4 +74,20 @@ test('missing the deadline is not completing or skipping the lesson, and plain t
  assert.equal(recap.hidden,true);
  frame(1,'finished');
  assert.match(recap.textContent,/Раунд закончился. Действия: 0 из 3./);
+});
+
+test('interrupted practice keeps the verified step but asks to wait until the game feed returns',()=>{
+ const {api,stage,frame,$}=fixture();
+ api.arm(makeTrainingLesson());
+ const hud=$('training-lesson'),text=$('training-lesson-text');
+ frame(1,'active');
+ assert.equal(hud.dataset.step,'turn');
+ stage.inputActive=false;frame(1,'active');
+ assert.equal(hud.hidden,false);
+ assert.equal(hud.hasAttribute('data-awaiting-lesson'),true);
+ assert.match(text.textContent,/Ждём связи/);
+ stage.inputActive=true;frame(1,'active');
+ assert.equal(hud.hasAttribute('data-awaiting-lesson'),false);
+ assert.equal(hud.dataset.step,'turn');
+ assert.match(text.textContent,/1\/4/);
 });
