@@ -7,15 +7,17 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[2]
 OBSERVE="""(()=>{
- const g=CanvasRenderingContext2D.prototype,draw=g.drawImage,fill=g.fillText,box=g.fillRect,arc=g.arc;
+ const g=CanvasRenderingContext2D.prototype,draw=g.drawImage,box=g.fillRect,arc=g.arc;
  const m=window.mapWitness={marker:null,map:null,right:null,auras:{}};
  g.arc=function(x,y,r,start,end,...args){
   if(this.canvas.id==='board'&&(r===18&&this.strokeStyle==='#ffde82'||r===21&&this.strokeStyle==='#b8f9c5'))
    m.auras[r]=performance.now();
+  if(this.canvas.id==='board'&&r===5.5&&this.strokeStyle==='#ffde82')
+   m.marker={t:performance.now(),x,y,map:m.map,right:m.right};
   return Reflect.apply(arc,this,[x,y,r,start,end,...args]);
  };
  g.drawImage=function(image,...args){
-  if(this.canvas.id==='board'&&args.length===4&&args[0]===0&&args[1]===0&&args[2]===1024&&args[3]===704){
+  if(this.canvas.id==='board'&&image.width===1024&&image.height===704&&(args.length===4||args.length===8)){
    const t=this.getTransform();
    m.right=(this.canvas.width-t.e)/t.a;
   }
@@ -25,11 +27,7 @@ OBSERVE="""(()=>{
   if(this.canvas.id==='board'&&w===96&&h===64)m.map={x,y};
   return Reflect.apply(box,this,[x,y,w,h]);
  };
- g.fillText=function(text,x,y,...args){
-  if(this.canvas.id==='board'&&text==='⚡'&&args[0]===10)
-   m.marker={t:performance.now(),x,y,map:m.map,right:m.right};
-  return Reflect.apply(fill,this,[text,x,y,...args]);
- };
+
 })()"""
 
 def check(browser,origin,width,mode='sandbox'):
@@ -57,11 +55,18 @@ def check(browser,origin,width,mode='sandbox'):
                 raise
             m=page.evaluate('mapWitness.marker')
             assert m['right']<900,m
-            assert abs(m['x']-m['map']['x']-84.375)<.01 and abs(m['y']-m['map']['y']-32.5)<.01,m
+            assert abs(m['x']-m['map']['x']-84.375)<.01 and abs(m['y']-m['map']['y']-32)<.01,m
+            compass=page.locator('#bonus-compass')
+            expect(compass).to_have_accessible_name('Скорость за экраном справа')
+            expect(compass.locator('.bonus-compass-arrow')).to_have_text('→')
+            assert compass.evaluate('el=>getComputedStyle(el).pointerEvents==="none"')
+            if width==320 and browser.browser_type.name=='chromium' and os.environ.get('COMPASS_SHOT'):
+                page.screenshot(path=os.environ['COMPASS_SHOT'])
             deck=page.locator('#gameplay-powers')
             speed=deck.locator('[data-power="speed"]')
             double=deck.locator('[data-power="double"]')
             expect(speed).to_contain_text('Скорость',timeout=6500)
+            expect(compass).to_be_hidden()
             expect(double).to_contain_text('Еда ×2',timeout=1800)
             assert deck.evaluate('el=>getComputedStyle(el).pointerEvents==="none"')
             assert deck.get_attribute('aria-live')=='off'
@@ -80,6 +85,7 @@ def check(browser,origin,width,mode='sandbox'):
             out=dict(width=width,offscreenMarker=True,removedOnRealPickup=True,authoritativeTimers=True,aurasExpire=True)
         else:
             expect(page.locator('#endless-minimap-help')).to_be_hidden()
+            expect(page.locator('#bonus-compass')).to_be_hidden()
             expect(page.locator('#round-start')).to_be_enabled()
             page.locator('#round-start').click()
             expect(page.locator('#overlay')).to_be_hidden(timeout=9000)

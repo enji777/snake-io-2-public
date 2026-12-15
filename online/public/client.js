@@ -3,7 +3,7 @@ import {skinFor} from './skins.js';
 import * as recovery from './recovery.js';
 import * as visuals from './visual.js';
 import * as motion from './motion.js';
-const TRAINING_REPORT_UI_BUILD='13be8714b37e2480';
+const TRAINING_REPORT_UI_BUILD='a7781d4df4e03abd';
 const {makeControlQueue,predictPose,interpolationPair,interpolatePlayer,advanceLocal,cameraView,cameraPoint}=motion;
 const {retryWait,streamEndReason,watchSnapshots}=recovery;
 const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeout(ms));
@@ -166,6 +166,30 @@ function canShowEndlessMap(frame,player,connected){
  return Boolean(drawEndlessMapPickups&&connected&&frame?.rules==='v2'&&frame.round==null&&
   session?.mode==='sandbox'&&!session.training&&!session.quick&&player?.alive===true);
 }
+const bonusCompassDirections=[
+ ['→','справа'],['↘','справа внизу'],['↓','снизу'],['↙','слева внизу'],
+ ['←','слева'],['↖','слева вверху'],['↑','сверху'],['↗','справа вверху']
+];
+const bonusCompassNames={magnet:'Магнит',speed:'Скорость',double:'Еда ×2'};
+let bonusCompass=null,bonusCompassKey='';
+function paintBonusCompass(hint){
+ const dir=hint&&bonusCompassDirections[hint.sector],name=hint&&bonusCompassNames[hint.kind];
+ const key=dir&&name?hint.kind+':'+hint.sector:'';
+ if(key===bonusCompassKey)return;
+ bonusCompassKey=key;
+ if(!key){if(bonusCompass)bonusCompass.hidden=true;return;}
+ if(!bonusCompass){
+  bonusCompass=createPowerHud('bonus-compass','group');
+  const label=document.createElement('span'),arrow=document.createElement('span');
+  arrow.setAttribute('aria-hidden','true');arrow.className='bonus-compass-arrow';
+  bonusCompass.append(label,arrow);
+ }
+ bonusCompass.dataset.kind=hint.kind;
+ bonusCompass.setAttribute('aria-label',name+' за экраном '+dir[1]);
+ bonusCompass.firstElementChild.textContent=name+' за экраном';
+ bonusCompass.lastElementChild.textContent=dir[0];
+ bonusCompass.hidden=false;
+}
 function paintTrainingPowers(frame,player){
  paintSpawnProtection(frame,player);
  const live=online&&gameInputPageActive()&&player?.alive===true;
@@ -177,6 +201,7 @@ function paintTrainingPowers(frame,player){
  if(endlessMapHelp){
   const show=preferences.minimap!=='off'&&canShowEndlessMap(frame,player,online&&gameInputPageActive());
   if(endlessMapHelp.hidden===show)endlessMapHelp.hidden=!show;
+  if(!show&&typeof paintBonusCompass==='function')paintBonusCompass(null);
  }
  paintTrainingEdge(training||freeArena?player:null);
  paintMagnet(wide?frame:null,wide?player:null);
@@ -3956,6 +3981,8 @@ function render(now){
     const watching=front?.watched===true;
     const endlessBonuses=canShowEndlessMap(snapshot,own,connected)?
       (Array.isArray(snapshot.bonuses)?snapshot.bonuses:[]):null;
+    const showBonusCompass=preferences.minimap!=='off'&&endlessBonuses?.length&&front?.own;
+    paintBonusCompass(showBonusCompass?motion.offscreenBonusHint?.(endlessBonuses,view,{width:worldW,height:worldH},front):null);
     if(preferences.minimap!=='off')
       minimap(view,watching?front:ownDraw,wide,watching||own?.alive===true,gates,magnet,shield,wideChallengeTarget,
         watching,endlessBonuses,focusLabel,arena,front,quiet,preferences.minimap==='always');

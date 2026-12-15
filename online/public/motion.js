@@ -1,4 +1,4 @@
-export const TRAINING_REPORT_MOTION_BUILD='758c34d0530d7750';
+export const TRAINING_REPORT_MOTION_BUILD='10a394bf826d64ec';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
 export const TURN_SPEED=9.6;
 export const BASE_SPEED=132, BOOST_MULTIPLIER=1.55;
@@ -301,3 +301,24 @@ export function gameplayFeed(frame){
   return [...items.values()].slice(-4);
 }
 export function gameplayZoom(bodyLength){return 1-.2*clamp((bodyLength-12)/144,0,1);}
+
+// One hint for the closest off-screen pickup, in world coordinates. No
+// predictions or other information beyond the server's visible minimap.
+export function offscreenBonusHint(bonuses,view,world,head){
+ if(!Array.isArray(bonuses)||!view||!world||!head||
+    ![view.x,view.y,view.width,view.height,world.width,world.height,head.x,head.y].every(Number.isFinite)||
+    view.width<=0||view.height<=0||world.width<=0||world.height<=0)return null;
+ const eligible=new Set(['magnet','speed','double']);
+ const pad=17,right=view.x+view.width,bottom=view.y+view.height;
+ let result=null,nearest=Infinity;
+ for(let i=0;i<Math.min(8,bonuses.length);i++){
+  const {kind,x,y}=bonuses[i]??{};
+  if(!eligible.has(kind)||!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>world.width||y>world.height||
+     (x>=view.x-pad&&x<=right+pad&&y>=view.y-pad&&y<=bottom+pad))continue;
+  const dx=x-head.x,dy=y-head.y,d=dx*dx+dy*dy;
+  if(d<=0||d>=nearest)continue;
+  nearest=d;
+  result={kind,sector:(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8};
+ }
+ return result;
+}

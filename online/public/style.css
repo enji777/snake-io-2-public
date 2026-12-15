@@ -999,3 +999,8 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
 @media (prefers-reduced-motion: reduce){
   #game[data-arena] .arena,#game[data-arena] .gameplay-power-badge{box-shadow:none}
 }
+
+#bonus-compass{color:#d5fbff;background:#18384ded;border-color:#a1e2f5}
+#bonus-compass[data-kind=speed]{color:#fff3c2;background:#3c2b43ed;border-color:#ffdc81}
+#bonus-compass[data-kind=double]{color:#d4ffdc;background:#194044ed;border-color:#a5f8c3}
+.bonus-compass-arrow{flex:none;font-size:1.35em;line-height:.9}
