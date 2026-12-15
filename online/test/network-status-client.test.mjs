@@ -38,7 +38,7 @@ test('foregrounding only gates playable stale frames and does not touch an accep
    gameInputPageActive:()=>!h.awaitingNetworkSnapshot,
    performance:{now:()=>100+age}};
   for(const name of ['parkSnapshotMusic','clearGameInput','hideLiveGameCues','paintNetworkStatus','paintLinkInterruption','paintTrainingPowers',
-   'parkTrainingLesson','paintWideChallenge','syncRoomActionButtons','queueArenaFrame','resetLinkQuality','resetGameResponse'])h[name]=()=>calls.push(name);
+   'parkTrainingLesson','paintWideChallenge','syncRoomActionButtons','closeLeaveConfirmation','queueArenaFrame','resetLinkQuality','resetGameResponse','retainSpectatorView'])h[name]=()=>calls.push(name);
   runInNewContext(js.slice(js.indexOf('const foregroundFreshnessMs='),js.indexOf("document.addEventListener('visibilitychange',()=>{resetLinkQuality")),h);
   return {h,calls};
  };
@@ -48,6 +48,7 @@ test('foregrounding only gates playable stale frames and does not touch an accep
   assert.equal(h.awaitingNetworkSnapshot,true);assert.equal(h.boostControl.disabled,true);assert.equal(h.pendingFeedBaseline.tick,11);
   assert.equal(h.pose,null);assert.ok(calls.includes('paintLinkInterruption'));
   assert.equal(calls.includes('Ждём связи…'),phase==='countdown');
+  assert.equal(calls.includes('retainSpectatorView'),phase!=='countdown');
   h.resumeArenaView();assert.equal(calls.filter(name=>name==='clearGameInput').length,1);
   assert.equal(calls.filter(name=>name==='hideLiveGameCues').length,1);
   assert.equal(calls.filter(name=>name==='resetLinkQuality').length,1);
@@ -67,6 +68,7 @@ test('foregrounding only gates playable stale frames and does not touch an accep
  assert.equal(calls.filter(name=>name==='clearGameInput').length,1);
  assert.equal(calls.filter(name=>name==='recordTrainingFeedGap').length,1);
  assert.equal(calls.filter(name=>name==='parkSnapshotMusic').length,1);
+ assert.equal(calls.filter(name=>name==='closeLeaveConfirmation').length,1);
  assert.ok(!calls.includes('queueArenaFrame'),'the current animation frame parks itself');
  assert.match(js,/if\(arenaMotionPhase\(snapshot\)\)waitForPlayableFrame\(now,visibleFeedSilenceMs,true\)/);
 });

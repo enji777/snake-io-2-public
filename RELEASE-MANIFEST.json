@@ -4,7 +4,7 @@
     "name": "snake-io-2-local",
     "version": "0.1.0"
   },
-  "sourceId": "sha256:6d1702d5166c05bd074b9294aa422b899dc2ea49b226d22260a3f71ca6637b5f",
+  "sourceId": "sha256:0845811b260b794c1f724d1c4a50cb952dfbf644a6dea7de464a89bea7ce64ca",
   "node": {
     "minimum": ">=24",
     "pinned": "24.22.3"
@@ -25,7 +25,7 @@
   },
   "catalog": {
     "path": "online/public/skins.js",
-    "version": "sha256:362b75ce26c6f0af7fb573fe91b294b4d0adf0099ad5c309184756792f38c95b"
+    "version": "sha256:87df17ac7b3860bc2c6404d0cfa25960452c579f9c379d0a766d26d30f3ea53d"
   },
   "postgresSourceFiles": [
     {
@@ -110,6 +110,6 @@
     }
   ],
   "postgresSourcesAutoApplied": false,
-  "sourceFileCount": 906,
+  "sourceFileCount": 943,
   "checksumsFile": "CHECKSUMS.sha256"
 }

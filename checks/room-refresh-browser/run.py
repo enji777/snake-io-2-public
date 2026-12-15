@@ -26,6 +26,7 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     page=context.new_page()
     seen=[]; mutations=[];errors=[]
     state={"rooms":[a,b]}
+    held=[]
     def route_local(route):
        u=urlparse(route.request.url)
        if f'{u.scheme}://{u.netloc}'!=origin: return route.abort()
@@ -34,6 +35,9 @@ with subprocess.Popen(["node","--input-type=module","-e","""
            return route.fulfill(status=409,content_type="application/json",body=json.dumps({"error":state["refusal"]}))
        if u.path=="/rooms":
            seen.append(state["rooms"])
+           if state.get("hold"):
+               held.append(route)
+               return
            if "failure" in state:
                code=state["failure"]
                return route.fulfill(status=code,content_type="application/json",body=json.dumps({"error":"server_draining" if code==503 else "fixture_unavailable"}))
@@ -48,6 +52,16 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     status=page.locator("#room-directory-status")
     expect(row).to_contain_text("Ледяная")
     expect(valid).not_to_have_attribute("aria-disabled","true")
+    access=page.locator('#room-access')
+    access.select_option('code')
+    page.locator('#room-name').fill('Локальный черновик')
+    page.locator('#room-directory-visibility').click()
+    expect(access).to_have_value('open')
+    expect(access).to_be_focused()
+    expect(page.locator('#room-name')).to_have_value('Локальный черновик')
+    assert not mutations
+    page.locator('#room-directory summary').click()
+    expect(row).not_to_have_attribute('aria-disabled','true')
     row.focus()
     state["rooms"]=[b,{"unreadable":True}]
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
@@ -119,10 +133,13 @@ with subprocess.Popen(["node","--input-type=module","-e","""
      del state["failure"]
      retry=page.locator("#recheck-listed-room")
      retry.click()
-     expect(page.locator("#room-directory summary")).to_be_focused()
+     expect(page.locator("#room-directory")).not_to_have_attribute("open","")
+     expect(password).to_be_focused()
      expect(page.locator("#submit")).to_be_enabled()
      expect(retry).to_be_hidden()
      expect(password).to_have_value('local-synthetic')
+     page.locator('#room-directory summary').click()
+     expect(row).not_to_have_attribute('aria-disabled','true')
     state["rooms"]=[b,{"unreadable":True}]
     page.locator("#refresh-room-directory").evaluate("el=>el.click()")
     expect(status).to_contain_text("Часть комнат")
@@ -143,6 +160,7 @@ with subprocess.Popen(["node","--input-type=module","-e","""
      expect(page.locator("#submit")).to_be_enabled()
      password.focus()
      reads=len(seen)
+     state["hold"]=True
      page.evaluate("""cause=>{
        if(cause==='history'){
          dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
@@ -158,19 +176,31 @@ with subprocess.Popen(["node","--input-type=module","-e","""
        delete target[key];
        event(cause==='visibility'?'visibilitychange':'online');
      }""",cause)
-     assert page.locator("#submit").is_disabled(), f'{cause}: stale selected room could submit with the directory closed'
-     expect(page.locator("#friend-code-note")).to_have_text(
-         "Обнови список, чтобы проверить комнату. Пароль останется в поле.")
-     expect(retry).to_be_visible()
+     expect(page.locator("#friend-code-note")).to_contain_text("Проверяю")
+     expect(page.locator("#submit")).to_have_attribute("aria-disabled","true")
+     expect(retry).to_have_attribute("aria-disabled","true")
      expect(password).to_be_focused()
      expect(password).to_have_value('local-synthetic')
      password.press("Enter")
-     assert len(seen)==reads and not mutations,(cause,seen,mutations)
-     retry.click()
+     assert len(held)==1 and len(seen)==reads+1 and not mutations,(cause,seen,mutations)
+     del state["hold"]
+     if cause=="history":
+      held.pop().fulfill(status=500,content_type="application/json",body='{}')
+      expect(page.locator("#friend-code-note")).to_contain_text("Не удалось подтвердить комнату")
+      expect(retry).to_be_enabled()
+      expect(password).to_have_value('local-synthetic')
+      retry.click()
+      reads+=1
+     else:
+      held.pop().fulfill(status=200,content_type="application/json",body=json.dumps(state))
      expect(page.locator("#submit")).to_be_enabled()
      expect(retry).to_be_hidden()
      expect(password).to_have_value('local-synthetic')
      assert len(seen)==reads+1,(cause,seen)
+     expect(directory).not_to_have_attribute('open','')
+     expect(password).to_be_focused()
+     page.locator('#room-directory summary').click()
+     expect(row).not_to_have_attribute('aria-disabled','true')
     # Open-list restore must fetch once, even if the browser reports visibility
     # alongside persisted pagehide/pageshow. A full room keeps the password.
     reads=len(seen)
@@ -211,8 +241,10 @@ with subprocess.Popen(["node","--input-type=module","-e","""
     expect(page.locator("#submit")).to_be_disabled()
     expect(password).to_have_value('local-synthetic')
     assert len(seen)==reads+1 and mutations==['/room'],(seen,mutations)
+    expect(directory).not_to_have_attribute('open','')
+    expect(password).to_be_focused()
     state["rooms"]=[a,b]
-    page.locator("#refresh-room-directory").click()
+    page.locator('#room-directory summary').click()
     expect(page.locator("#submit")).to_be_enabled()
     expect(password).to_have_value('local-synthetic')
     assert len(seen)==reads+2 and mutations==['/room'] and not errors,(seen,mutations,errors)

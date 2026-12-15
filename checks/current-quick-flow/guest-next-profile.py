@@ -30,10 +30,10 @@ with sync_playwright() as pw:
         try:
             guest=start(c)
             original=p.locator('#round-results').inner_text()
-            next_btn=p.get_by_role('button',name='Войти для следующих матчей')
+            next_btn=p.get_by_role('button',name='Войти в аккаунт',exact=True)
             reward=p.locator('#open-final-reward-profile')
             expect(next_btn).to_be_visible();expect(reward).to_be_hidden()
-            expect(p.locator('#result-reward-note')).to_contain_text('Монеты за него не начислятся')
+            expect(p.locator('#result-reward-note')).to_contain_text('заново зайди в комнату или создай новую')
             assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
             shell=p.locator('#shell-profile')
             dialog=p.frame_locator('#shell-profile-frame')
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
             expect(next_btn).to_be_hidden();expect(reward).to_be_hidden()
             c.press(close);expect(p.locator('#shell-account-button')).to_be_focused()
             assert c.resume_locator()==guest and p.locator('#round-results').inner_text()==original
-            expect(p.locator('#result-reward-note')).to_contain_text('Монеты за него не начислятся')
+            expect(p.locator('#result-reward-note')).to_contain_text('заново зайди в комнату или создай новую')
             c.wallet(True)
             c.press(step(p,'#leave'));expect(p.locator('#lobby')).to_be_visible()
             signed=start(c)

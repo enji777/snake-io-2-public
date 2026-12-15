@@ -20,6 +20,7 @@ with sync_playwright() as pw:
             hit=press_record(response.value.request)
             expect(page.locator('#score')).to_have_text('0')
             expect(boost).to_have_text('Нужна масса')
+            expect(page.locator('#boost-effect-note')).to_have_text('Собери еду, чтобы снова использовать рывок.')
             expect(boost).to_have_attribute('aria-pressed','false')
             assert page.evaluate('document.activeElement?.id')=='board','exhausted boost left keyboard focus outside the board'
             page.keyboard.up('Enter')

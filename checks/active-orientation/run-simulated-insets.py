@@ -156,13 +156,11 @@ def stage_mobile(browser,origin,initial,left=False):
                 geometry(next_view)
                 event_facts=facts(mobile)[observed_before:]
                 cancelled=any(e['kind'] in ('pointercancel','lostpointercapture') and e['trusted'] and e['target']=='boost' for e in event_facts)
-                if cancelled:
-                    mobile.wait_for_function("""seq=>qaControls.frame.self.ack>seq&&!qaControls.frame.self.boost""",arg=start['seq'])
-                    send('touchEnd',[])
-                else:
-                    # Emulated rotation may preserve a genuine held pointer;
-                    # once released, its boost must no longer be active.
-                    accepted(mobile,lambda:send('touchEnd',[]),False)
+                # Rotation must release boost even if the native event has
+                # not been observed yet. Require the authoritative off ACK
+                # before ending the emulated physical contact.
+                mobile.wait_for_function("seq=>qaControls.frame.self.ack>seq&&!qaControls.frame.self.boost",arg=start['seq'],timeout=4500)
+                send('touchEnd',[])
                 expect(boost).to_have_attribute('aria-pressed','false')
                 expect(boost).to_be_enabled()
                 assert mobile.evaluate("sessionStorage.getItem('snake.resume.v1')")==original[0]

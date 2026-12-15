@@ -18,9 +18,11 @@ function rig({omit=[]}={}){
  const elements=Object.fromEntries(ids.filter(id=>!omit.includes(id)).map(id=>[id,{
   hidden:id!=='leave',textContent:'',disabled:false,addEventListener(){},
  }]));
+ elements['quick-rooms']={hidden:true,addEventListener(){}};
+ elements['room-directory']={open:false,querySelector(){return {focus(){document.activeElement='rooms';}};}};
  const timers=new Map(),calls=[],statuses=[],lobby=[],joins=[];
  let resolver,rejecter;
- const scope={document,navigator:{onLine:true},online:true,session:seat,snapshot:sameWaiting,
+ const scope={document,navigator:{onLine:true},online:true,session:seat,snapshot:sameWaiting,latestAt:now,
   $:id=>elements[id]??null,
   performance:{now:()=>now},setTimeout(fn,ms){timers.set(++serial,{fn,at:now+ms});return serial;},
   clearTimeout(id){timers.delete(id);},
@@ -33,9 +35,10 @@ function rig({omit=[]}={}){
   async joinRoom(intent){joins.push(intent);},
  };
  const api=runInNewContext(quickCode+'\n'+switchCode+
-  '\n({observeQuickWait,pauseQuickWait,resetQuickWait,openTrainingFromQuick,quickRecoveryCanContinue,park(){quickPageParked=true;resetQuickWait();}})',scope);
+  '\n({observeQuickWait,pauseQuickWait,resetQuickWait,openTrainingFromQuick,exitSoloQuickFor,quickRecoveryCanContinue,park(){quickPageParked=true;resetQuickWait();}})',scope);
  return {...api,document,elements,scope,timers,calls,statuses,lobby,joins,
-  fromStart(ms){now=101.25+ms;
+  fromStart(ms,{fresh=true,runTimers=true}={}){now=101.25+ms;if(fresh)scope.latestAt=now;
+   if(!runTimers)return;
    for(const [id,job] of [...timers])if(job.at<=now){timers.delete(id);job.fn();}
   },
   respond(r){assert.ok(resolver);resolver(r);},
@@ -229,4 +232,34 @@ test('hidden time is not counted; a real intervening pairing resets the previous
  r.scope.snapshot=sameWaiting;r.document.hidden=false;r.observeQuickWait();
  assert.equal(r.elements['quick-elapsed'].textContent,'0:00');
  assert.equal(r.elements['quick-training'].hidden,true);
+});
+
+test('rooms opens only after confirmed cancellation, without any second admission',async()=>{
+ const r=rig();r.observeQuickWait();
+ assert.equal(r.elements['quick-rooms'].hidden,false);
+ const pending=r.exitSoloQuickFor('rooms');
+ await r.exitSoloQuickFor('rooms');assert.equal(r.calls.length,1);
+ assert.equal(r.elements['room-directory'].open,false);
+ r.respond(readyAck);await pending;
+ assert.equal(r.elements['room-directory'].open,true);
+ assert.equal(r.document.activeElement,'rooms');
+ assert.deepEqual(r.joins,[]);
+});
+
+test('Quick freezes at the last confirmed wait when the feed goes silent, not counting the gap',async()=>{
+ for(const lateTimer of [false,true]){
+  const r=rig();r.observeQuickWait();
+  for(let ms=1000;ms<=19_000;ms+=1000){r.fromStart(ms);r.observeQuickWait();}
+  r.fromStart(21_000,{fresh:false,runTimers:!lateTimer});
+  await r.exitSoloQuickFor('rooms');
+  assert.equal(r.calls.length,0);
+  assert.equal(r.elements['quick-wait'].hidden,!lateTimer);
+  r.fromStart(24_000,{runTimers:!lateTimer});r.observeQuickWait();
+  assert.equal(r.elements['quick-elapsed'].textContent,'0:19');
+  assert.equal(r.elements['quick-rooms'].hidden,false);
+  assert.equal(r.elements['quick-training'].hidden,true);
+  r.fromStart(25_000);r.observeQuickWait();
+  assert.equal(r.elements['quick-training'].hidden,false);
+  assert.equal(r.calls.length,0);
+ }
 });

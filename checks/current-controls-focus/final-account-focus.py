@@ -2,7 +2,8 @@ from run import *
 
 def scenario(browser,origin,signed_initially):
     user=('QA_Signed_' if signed_initially else 'QA_Guest_')+browser.browser_type.name
-    with actor(browser,origin,390,True) as (page,_):
+    with actor(browser,origin,390,True) as (page,events):
+        page.evaluate('window.qaControlsClosing=true')
         def register():
             r=page.request.post(origin+'/api/account/register',data={'username':user,'password':'disposable-focus-check-0378'})
             assert r.status==201,r.status
@@ -31,6 +32,34 @@ def scenario(browser,origin,signed_initially):
         expect(results).to_be_focused()
         assert results.inner_text()==final
         assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+        if not signed_initially:
+            note=page.locator('#result-reward-note')
+            expect(note).to_contain_text('заново зайди в комнату или создай новую')
+            old_seat=page.evaluate("JSON.parse(sessionStorage.getItem('snake.resume.v1'))")
+            def wallet():
+                reply=page.request.get(origin+'/api/account/me')
+                assert reply.ok
+                profile=reply.json()
+                return profile['balance'],[match['coins'] for match in profile['recentMatches']]
+            def play():
+                with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/start-round')) as reply:
+                    page.locator('#round-start').tap()
+                assert reply.value.ok,(reply.value.status,reply.value.text())
+                expect(results).to_be_hidden()
+                expect(results.locator('li')).to_have_count(1,timeout=7500)
+            assert wallet()==(100,[])
+            play()
+            assert wallet()==(100,[]) and len(events)==3,events
+            expect(note).to_contain_text('заново зайди в комнату')
+            assert page.evaluate("JSON.parse(sessionStorage.getItem('snake.resume.v1'))")==old_seat
+            page.locator('#leave').tap()
+            expect(page.locator('#lobby')).to_be_visible()
+            page.locator('#friend-code').fill('')
+            assert join(page,'QASignedFresh',touch=True)!=old_seat['room']
+            play()
+            expect(page.locator('#open-final-reward-profile')).to_be_visible()
+            assert wallet()==(110,[10])
+            assert events==['room','start-round','start-round','leave','room','start-round'],events
         print(browser.browser_type.name,'signed out' if signed_initially else 'registered after final','focus remained on unchanged accepted final',flush=True)
 
 with app('keyboard-final-fixture.mjs') as origin,sync_playwright() as pw:

@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const client=await readFile(new URL('../public/client.js',import.meta.url),'utf8');
-const code=client.slice(client.indexOf('let roomRefreshOffer='),client.indexOf('async function exitRoom('));
+const code=client.slice(client.indexOf('let roomRefreshOffer='),client.indexOf('function exitRoom('));
 
 function fixture(){
  const buttons=Object.fromEntries(['round-start','respawn','leave','status'].map(id=>[id,{disabled:false,textContent:'В сети',attrs:new Map(),

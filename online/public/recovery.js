@@ -63,7 +63,7 @@ export function makeLinkQuality(){
         return warning;
       }
       while(confirmations.length&&now-confirmations[0].at>windowMs)confirmations.shift();
-      if(confirmations.length&&now-confirmations.at(-1).at<spacingMs)return warning;
+      if(confirmations.length&&now-confirmations[confirmations.length-1].at<spacingMs)return warning;
       const qualifies=warning?ms<=recoverMs:ms>=warnMs;
       confirmations.push({at:now,qualifies});
       if(confirmations.length>5)confirmations.shift();

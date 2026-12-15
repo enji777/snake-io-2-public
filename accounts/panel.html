@@ -46,6 +46,11 @@ button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visi
 :is(#shop-confirm,#session-revoke-confirm)::backdrop{background:#071012c7}
 :is(#shop-confirm,#session-revoke-confirm) p{overflow-wrap:anywhere}
 #session-revoke-accept{background:#ffd287;color:#292014}
+#shop-confirm-preview:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.shop-preview-card{min-width:0;display:grid;gap:4px;padding:8px 6px;border-radius:8px;border:1px solid #536e78;background:#173236;color:#eff8f5;text-align:center;font-size:.81rem;overflow-wrap:anywhere}
+.shop-preview-card[data-arena=ice]{background:#244661}
+.shop-preview-card svg{display:block;width:min(100%,94px);height:auto;margin:auto;color:var(--swatch)}
+#shop-confirm-balance{color:var(--muted);font-size:.875rem;overflow-wrap:anywhere}
 body.embedded{background:var(--bg)}body.embedded main{max-width:none;padding:0 12px 12px}.embedded .standalone-only{display:none!important}
 @media(max-width:420px){main{padding:20px 12px}section{padding:14px}body.embedded main{padding:0 8px 8px}#items li{gap:7px;padding:9px}#items button{padding:7px 8px}}
 #recovery-dialog{width:min(calc(100% - 24px),460px);max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--panel);color:var(--fg)}
@@ -113,9 +118,18 @@ body.embedded{background:var(--bg)}body.embedded main{max-width:none;padding:0 1
 <button id="recovery-open-issue" type="button" class="secondary" aria-haspopup="dialog" hidden>Получить коды восстановления</button>
 <!--LOCAL_ACCOUNT_EXPORT_PANEL-->
 </section>
-<dialog id="shop-confirm" aria-labelledby="shop-confirm-title" aria-describedby="shop-confirm-copy">
+<dialog id="shop-confirm" aria-labelledby="shop-confirm-title" aria-describedby="shop-confirm-copy shop-confirm-balance">
 <h2 id="shop-confirm-title">Подтвердить покупку?</h2>
 <p id="shop-confirm-copy"></p>
+<div id="shop-confirm-preview" role="group" aria-label="Цвет облика на двух аренах" hidden>
+<span class="shop-preview-card" data-arena="night">
+<svg viewBox="0 0 96 38" aria-hidden="true" focusable="false"><path d="M10 26 Q21 6 38 20 T76 16" fill="none" stroke="#11182a" stroke-width="14" stroke-linecap="round"/><path d="M10 26 Q21 6 38 20 T76 16" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><circle cx="76" cy="16" r="9" fill="currentColor" stroke="#11182a" stroke-width="2"/><circle cx="80" cy="14" r="2" fill="#fffdf0"/></svg>
+<span>Ночной биом</span></span>
+<span class="shop-preview-card" data-arena="ice">
+<svg viewBox="0 0 96 38" aria-hidden="true" focusable="false"><path d="M10 26 Q21 6 38 20 T76 16" fill="none" stroke="#11182a" stroke-width="14" stroke-linecap="round"/><path d="M10 26 Q21 6 38 20 T76 16" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><circle cx="76" cy="16" r="9" fill="currentColor" stroke="#11182a" stroke-width="2"/><circle cx="80" cy="14" r="2" fill="#fffdf0"/></svg>
+<span>Лёд</span></span>
+</div>
+<p id="shop-confirm-balance" hidden></p>
 <div class="actions"><button type="button" class="secondary" id="shop-cancel" autofocus>Отмена</button><button type="button" id="shop-accept">Купить</button></div>
 </dialog>
 <dialog id="session-revoke-confirm" aria-labelledby="session-revoke-title" aria-describedby="session-revoke-copy">

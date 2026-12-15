@@ -119,6 +119,7 @@ test('rotation releases touch captures without removing independent mouse and ke
  const canvas=target(),boost=target(),states=[],keys=new Set(['Space']);
  const ctx={canvas,boostControl:boost,gameInputPageActive:()=>true,trackedPointer:null,boostPointer:null,
     trackedPointerType:null,boostPointerType:null,session:{},spectateView:null,lesson:null,aim(){},hideTouchAim(){},
+    rotationEpoch:0,steeringSource:null,positionalControl:source=>source==='touch'||source==='pen',
     syncBoostInput:()=>states.push(keys.size>0||ctx.boostPointer!==null)};
  const start=source.indexOf('const gameplayPress='),end=source.indexOf("document.addEventListener('visibilitychange'",start);
  assert.ok(start>=0&&end>start);

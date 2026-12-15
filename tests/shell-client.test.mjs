@@ -429,13 +429,17 @@ test('the shell defers profile reads during play and catches up on the visible f
 
 test('expired staging code is not an account logout or a reason to poll forever',async t=>{
  const x=shell(t,{user:{name:'Stable_Pilot',balance:120,equipped:null},withFinalReward:true});await idle();
+ x.$('shell-account-button').focus();
+ x.$('shell-account-access').focus=()=>{x.document.activeElement=x.$('shell-account-access');};
  x.state.gateExpired=true;
  x.timers[0]();await idle();
  assert.match(x.$('shell-account-status').textContent,/код доступа, а не пароль/);
  assert.equal(x.$('shell-account-access').hidden,false);
  assert.equal(x.$('shell-account-button').disabled,true);
- assert.equal(x.$('shell-player').textContent,'Stable_Pilot');
- assert.equal(x.$('shell-balance').textContent,'120 монет');
+ assert.equal(x.$('shell-player').textContent,'Профиль недоступен');
+ assert.equal(x.$('shell-balance').textContent,'');
+ assert.equal(x.$('shell-balance').hidden,true);
+ assert.equal(x.document.activeElement,x.$('shell-account-access'));
  x.$('shell-account-button').click();
  assert.equal(x.$('shell-profile').open,false);
  const calls=x.state.calls;
@@ -446,6 +450,8 @@ test('expired staging code is not an account logout or a reason to poll forever'
  assert.equal(x.$('shell-account-access').hidden,true);
  assert.equal(x.$('shell-account-button').disabled,false);
  assert.equal(x.$('shell-player').textContent,'Stable_Pilot');
+ assert.equal(x.$('shell-balance').textContent,'120 монет');
+ assert.equal(x.document.activeElement,x.$('shell-account-button'));
 });
 
 test('the visible training fallback opens Classic lazily and returns focus',async t=>{

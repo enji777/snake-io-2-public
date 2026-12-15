@@ -48,7 +48,7 @@ def app(fixture='fixture.mjs',origin_key='origin'):
 
 
 @contextmanager
-def actor(browser,origin,width,touch=False):
+def actor(browser,origin,width,touch=False,init_script=None):
     context=browser.new_context(viewport={'width':width,'height':844},has_touch=touch,
                                 is_mobile=touch,locale='ru-RU',service_workers='block')
     context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
@@ -57,6 +57,7 @@ def actor(browser,origin,width,touch=False):
     if touch and browser.browser_type.name=='chromium':
         geometry=context.new_cdp_session(page)
         geometry.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':2})
+    if init_script:page.add_init_script(init_script)
     page.add_init_script(OBSERVE)
     errors,events=[],[]
     page.on('pageerror',lambda _:errors.append(1))

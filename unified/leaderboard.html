@@ -29,6 +29,13 @@ td.place{font-weight:700;color:var(--muted)}
 tr.top1 td.place{color:var(--gold)}
 .status{padding:28px 16px;text-align:center;color:var(--muted)}
 .retry:not([hidden]){display:block;margin:0 auto 16px;border:1px solid var(--line);color:var(--text);min-height:44px}
+.share-board{margin:0 0 12px;min-width:0}
+.share-board button{border:1px solid var(--line);color:var(--text);background:var(--card)}
+.share-board button[aria-disabled=true]{opacity:.64;cursor:default}
+.share-board label:not([hidden]){display:grid;gap:4px;margin-top:8px;color:var(--muted);font-size:.875rem}
+.share-board input{width:100%;min-width:0;min-height:44px;padding:8px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;font:inherit}
+.share-board p{margin:6px 0 0;color:var(--muted);font-size:.875rem}
+.share-board p:empty{margin:0}
 .note{margin-top:14px;color:var(--muted);font-size:.9rem}
 @media (max-width:480px){
  table{table-layout:fixed}
@@ -62,6 +69,13 @@ tr.top1 td.place{color:var(--gold)}
 <button type="button" data-value="ice" aria-pressed="false">Лёд</button>
 </div>
 </div>
+<div class="share-board">
+<button type="button" id="board-share" aria-describedby="board-share-status" hidden>Скопировать ссылку на таблицу</button>
+<label id="board-share-fallback" hidden>Ссылка для ручного копирования
+<input id="board-share-url" type="text" inputmode="url" readonly spellcheck="false" aria-describedby="board-share-status">
+</label>
+<p id="board-share-status" role="status" aria-atomic="true"></p>
+</div>
 <div class="card">
 <table>
 <caption class="board-scope" id="board-scope">Последние 7 дней · Все арены</caption>
@@ -70,6 +84,7 @@ tr.top1 td.place{color:var(--gold)}
 </table>
 <div class="status" id="status" role="status">Загружаем…</div>
 <button type="button" class="retry" id="leaderboard-retry" hidden>Повторить загрузку</button>
+<a class="back" id="board-access-link" href="/" aria-describedby="status" hidden>Открыть вход по коду</a>
 </div>
 <p class="note">Считаются обычные матчи на время с вошедшим аккаунтом. Имя для таблицы задаётся на странице «Прогресс», логины здесь не показываются. Для победы в таблице нужно первое место, не менее 5 очков в итогах и хотя бы два участника. Разделённое первое место тоже может засчитаться. Не больше трёх побед за сутки по UTC против того же состава, независимо от арены. Быстрый матч, тренировка, бесконечная арена и гостевые игры в таблицу не попадают.</p>
 </main>

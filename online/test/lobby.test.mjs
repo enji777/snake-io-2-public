@@ -31,7 +31,7 @@ function lobby(code='',arena='ice',failure={status:400,error:'test'},query='',fi
   client.slice(client.indexOf('const terminalMessages='),client.indexOf("$('lobby-access').onclick"))+
   client.slice(client.indexOf('let joiningRoom=false;'),client.indexOf('async function connect(s)'))+
   '\n({joinRoom,checkingRoom(state){selectedDirectoryCode=form.elements.room.value;checkingListedSelection=state;syncArenaOption();}})',
-  {form,$,params,history,location,document,paintTrainingLobbyRecord(){},lessonEntry:$('lesson-enter'),wideEntry:null,wideChallengeEntry:null,session:null,lobbyTrigger:null,
+  {form,$,params,history,location,document,paintTrainingLobbyRecord(){},lessonEntry:$('lesson-enter'),wideEntry:null,wideChallengeEntry:null,session:null,lobbyTrigger:null,measuredTraining:null,
    URL,AbortController,setTimeout,clearTimeout,navigator:{onLine:true},...fixture,
    fetch:async(url,req)=>{
     calls.push({url,...JSON.parse(req.body)});
@@ -109,10 +109,12 @@ test('quick match rematch submits the quick intent rather than creating a regula
  let resetRoomActions;
  const ctxScope={$,document:{hidden:false},session:{quick:true},online:true,deviceControlsUnavailable:()=>false,snapshot:{round:{phase:'finished'}},roomActionFlights:new Map(),
   quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,requestTimeoutSignal,
+  navigator:{onLine:true},gameInputPageActive:()=>true,
   endpoint:()=>'/old/leave',auth:()=>({}),
   fetch:async()=>({status:200,headers:{get:()=> 'application/json'},json:async()=>({ok:true})}),
   returnToLobby:()=>{resetRoomActions();ctxScope.session=null;},joinRoom:async intent=>intents.push(intent)};
- resetRoomActions=runInNewContext(client.slice(client.indexOf('async function requeueFinishedQuick('),client.indexOf("$('respawn').onclick"))+'\nresetRoomActions',ctxScope);
+ const continuation=client.slice(client.indexOf('function cancelQuickContinuation()'),client.indexOf('function confirmedSoloQuick('));
+ resetRoomActions=runInNewContext(continuation+client.slice(client.indexOf('async function requeueFinishedQuick('),client.indexOf("$('respawn').onclick"))+'\nresetRoomActions',ctxScope);
  await $('round-start').onclick();
  assert.deepEqual(intents,['quick']);assert.equal($('round-start').disabled,false);
  assert.equal($('round-start').attrs.has('aria-disabled'),false);
@@ -270,7 +272,7 @@ test('selected room waits for an online fresh list and never auto-joins',async()
  assert.equal(x.calls.length,0);
  x.$('room-directory').open=false;
  x.checkingRoom(true);
- assert.match(x.$('friend-code-note').textContent,/Обнови список, чтобы проверить комнату/);
+ assert.match(x.$('friend-code-note').textContent,/Проверь комнату перед входом/);
  await x.joinRoom('regular');
  assert.equal(x.calls.length,0);
  x.$('room-directory').open=true;

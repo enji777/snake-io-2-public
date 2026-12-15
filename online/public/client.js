@@ -3,7 +3,7 @@ import {skinFor} from './skins.js';
 import * as recovery from './recovery.js';
 import * as visuals from './visual.js';
 import * as motion from './motion.js';
-const TRAINING_REPORT_UI_BUILD='6a9c0fdb77c06641';
+const TRAINING_REPORT_UI_BUILD='13be8714b37e2480';
 const {makeControlQueue,predictPose,interpolationPair,interpolatePlayer,advanceLocal,cameraView,cameraPoint}=motion;
 const {retryWait,streamEndReason,watchSnapshots}=recovery;
 const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeout(ms));
@@ -64,7 +64,7 @@ function paintGameplayFeed(frame,now){
  if(!frame||frame.rules!=='v2'){
   gameplayLastAnnounced='';lastGameplayAnnouncement=-Infinity;announcement.textContent='';return;
  }
- const current=rows.at(-1);
+ const current=rows[rows.length-1];
  if(current&&current.key!==gameplayLastAnnounced&&!document.hidden&&now-lastGameplayAnnouncement>=1000){
   gameplayLastAnnounced=current.key;lastGameplayAnnouncement=now;announcement.textContent=current.text;
  }
@@ -172,10 +172,10 @@ function paintTrainingPowers(frame,player){
  const training=live&&session?.training===true&&frame?.round?.phase==='active';
  const freeArena=live&&session?.mode==='sandbox'&&!session.training&&!session.quick&&frame&&frame.round==null;
  const wide=training&&wideTraining(session);
- const hideMapHelp=!wide||!drawTrainingMapPickups;
+ const hideMapHelp=!wide||!drawTrainingMapPickups||preferences.minimap==='off';
  if(wideMapHelp&&wideMapHelp.hidden!==hideMapHelp)wideMapHelp.hidden=hideMapHelp;
  if(endlessMapHelp){
-  const show=canShowEndlessMap(frame,player,online&&gameInputPageActive());
+  const show=preferences.minimap!=='off'&&canShowEndlessMap(frame,player,online&&gameInputPageActive());
   if(endlessMapHelp.hidden===show)endlessMapHelp.hidden=!show;
  }
  paintTrainingEdge(training||freeArena?player:null);
@@ -373,7 +373,7 @@ function paintTrainingLesson(frame,own){
   ack:own.ack,turn:own.turn,heading:own.heading,score:own.score,boost:own.boost});
  else if(round?.phase==='active')lesson.interrupt();
  const step=lesson.step();
- if(active&&lessonRun&&Object.hasOwn(lessonSteps,step))lessonRun.steps=Math.max(lessonRun.steps,lessonSteps[step]);
+ if(active&&lessonRun&&Object.prototype.hasOwnProperty.call(lessonSteps,step))lessonRun.steps=Math.max(lessonRun.steps,lessonSteps[step]);
  if(round?.phase==='settling'||round?.phase==='finished')lesson.stop();
  paintLessonRecap(round);
  lessonHud.hidden=!active||!step;
@@ -433,7 +433,7 @@ function knownArenaName(arena){
 let roomNeedsPassword=false,selectedDirectoryCode='',selectedDirectoryTitle='',selectedDirectoryNext=false,selectedDirectoryGone=false,selectedDirectoryBlock='',requestRoomDirectoryRefresh=null,showDirectoryAccessExpiry=null;
 let checkingListedSelection=false;
 const selectedRoomCheckingMessage='Проверяю комнату. Пароль останется в поле.';
-const selectedRoomManualCheckMessage='Обнови список, чтобы проверить комнату. Пароль останется в поле.';
+const selectedRoomManualCheckMessage='Проверь комнату перед входом. Пароль останется в поле.';
 const selectedRoomOfflineMessage='Нет связи. Пароль останется в поле до обновления списка.';
 const selectedRoomUnconfirmedMessage='Не удалось подтвердить комнату. Обнови список; пароль останется в поле.';
 const selectedRoomGoneMessage='Этой комнаты больше нет в списке. Выбери другую или очисти код.';
@@ -451,7 +451,7 @@ const syncArenaOption=()=>{
  const checking=listedSelection&&!gone&&checkingListedSelection;
  const blocked=listedSelection?(checking?(checkingListedSelection==='offline'?
   selectedRoomOfflineMessage:checkingListedSelection==='unconfirmed'?
-  selectedRoomUnconfirmedMessage:$('room-directory')?.open?
+  selectedRoomUnconfirmedMessage:checkingListedSelection==='manual'||$('room-directory')?.open?
   selectedRoomCheckingMessage:selectedRoomManualCheckMessage):selectedDirectoryBlock):'';
  const queueing=!gone&&state==='ready'&&code===selectedDirectoryCode&&selectedDirectoryNext;
  $('arena-option').hidden=joining;form.elements.arena.disabled=joining||joiningRoom;
@@ -517,7 +517,10 @@ const syncArenaOption=()=>{
  button.disabled=joiningRoom||gone||(!checking&&Boolean(blocked))||(joining&&state!=='ready');
  if(checking)button.setAttribute('aria-disabled','true');else button.removeAttribute('aria-disabled');
  const recheck=$('recheck-listed-room');
- if(recheck)recheck.hidden=!checking||joiningRoom;
+ if(recheck){
+  recheck.hidden=!checking||joiningRoom;
+  recheck.setAttribute('aria-disabled',String(checkingListedSelection==='manual'||navigator.onLine===false));
+ }
  room.readOnly=joiningRoom;
  const clear=$('clear-friend-code');
  if(clear){clear.hidden=!joining;clear.disabled=joiningRoom;}
@@ -604,7 +607,7 @@ const frameReportPanel=$('frame-report-panel'),frameReportField=$('frame-report'
 const openTrainingReport=$('open-training-report'),frameReportDiscard=$('frame-report-discard');
 const frameReportSettings=frameReportPanel?.closest('details');
 let lastFrameReport='',shownFrameReport='',lastFrameWindow='',framePauseCount=0,framePauseMax=0,frameReportRevision=0,trainingAckBoundary=0;
-let frameReportIdentity='';
+let frameReportIdentity='',recentFrameWindows=[],recentFrameWindowKey='';
 let trainingFeedGapCount=0;
 function recordTrainingFeedGap(){
  if(!preferences.frameDetail||session?.training!==true||session.quick||snapshot?.round?.phase!=='active'||
@@ -617,7 +620,7 @@ function recordTrainingWire(frame,seat,kind){
  if(!preferences.frameDetail||seat!==session||seat?.training!==true||seat.quick||!online||
    document.hidden||quickPageParked||deviceControlsUnavailable()||frame.round?.phase!=='active'||
    !frame.players.some(player=>player.id===seat.id&&player.alive===true))return;
- kind??=Object.hasOwn(frame,'wire')?'unknown':'ordinary';
+ kind??=Object.prototype.hasOwnProperty.call(frame,'wire')?'unknown':'ordinary';
  const slot=kind==='ordinary'?0:kind==='pairs16-v2'?1:kind==='deltas8-v3'?2:3;
  trainingWireCounts[slot]=Math.min(9999,trainingWireCounts[slot]+1);
 }
@@ -631,10 +634,10 @@ function captureFrameReportIdentity(){
  return 'Формат отчёта: training-v2 · Клиент: '+label(TRAINING_REPORT_UI_BUILD)+
   ' · Модуль замера: '+label(motion.TRAINING_REPORT_MOTION_BUILD);
 }
-function sameFrameTimingContext(prior,width,height,buffer,density,quiet,light,compactPortrait){
+function sameFrameTimingContext(prior,width,height,buffer,density,quiet,light,compactPortrait,orientation,minimap){
  return Boolean(prior&&prior.width===width&&prior.height===height&&prior.bufferW===buffer.width&&
   prior.bufferH===buffer.height&&prior.density===density&&prior.quiet===quiet&&prior.light===light&&
-  prior.compactPortrait===compactPortrait);
+  prior.compactPortrait===compactPortrait&&prior.orientation===orientation&&prior.minimap===minimap);
 }
 function trainingFrameSetting(frame,seat,wide,challenge){
  const arena=frame?.arena??seat?.arena;
@@ -644,7 +647,7 @@ function trainingFrameSetting(frame,seat,wide,challenge){
  const kind=wide?(challenge?'Большая арена · задание с бонусами':'Большая арена'):'Обычная тренировка';
  return 'Тренировка: '+kind+' · '+name+' · поле '+width+'×'+height+' ед.';
 }
-function makeLocalFrameReport(sample,geometry,buffer,density,light,quiet,scene=''){
+function makeLocalFrameReport(sample,geometry,buffer,density,light,quiet,scene='',setup=null){
  if(![sample?.p95,sample?.fps,geometry?.width,geometry?.height,buffer?.width,buffer?.height,density]
    .every(x=>Number.isFinite(x)&&x>0))return '';
  const scale=(pixels,cssPixels)=>(pixels/cssPixels).toFixed(2).replace('.',',');
@@ -653,12 +656,16 @@ function makeLocalFrameReport(sample,geometry,buffer,density,light,quiet,scene='
  const {between7And10:fast,between15And19:regular,intervals}=sample;
  const hasBuckets=[fast,regular,intervals].every(n=>Number.isSafeInteger(n)&&n>=0)&&
   intervals>0&&fast<=intervals&&regular<=intervals-fast;
+ const orientation=setup?.orientation==='portrait'?'вертикальная':setup?.orientation==='landscape'?'горизонтальная':'';
+ const map=setup?.minimap==='off'?'выключена':setup?.minimap==='always'?'на всех экранах':setup?.minimap==='auto'?'авто':'';
  return ['Змейка.io · замер в тренировке',
   ...(scene?[scene]:[]),
   'Размер арены на странице: '+Math.round(geometry.width)+'×'+Math.round(geometry.height)+' CSS px',
   'Буфер отрисовки: '+buffer.width+'×'+buffer.height+' px · DPR '+(Math.round(density*100)/100),
   'Фактический масштаб буфера: '+scale(buffer.width,geometry.width)+'× по ширине, '+scale(buffer.height,geometry.height)+'× по высоте. DPR сообщает браузер.',
   'Экономная графика: '+(light?'включена':'выключена'),
+  ...(orientation?['Ориентация страницы: '+orientation]:[]),
+  ...(map?['Мини-карта: '+map]:[]),
   ...(typeof quiet==='boolean'?['Эффекты: '+(quiet?'уменьшены':'обычные')]:[]),
   'Оценка браузерных кадров/с: '+sample.fps+' · 95% интервалов ≤ '+sample.p95+' мс',
   ...([sample.p50,sample.p99,sample.max,sample.over50].every(Number.isFinite)?
@@ -667,9 +674,22 @@ function makeLocalFrameReport(sample,geometry,buffer,density,light,quiet,scene='
    ' · остальные — '+(intervals-fast-regular)+' · всего '+intervals+'.']:[]),
   'Окно: 3 с. Это не частота экрана и не пинг.'].join('\n');
 }
+function appendFrameWindow(prior,priorKey,key,sample){
+ if(typeof key!=='string'||!key||![sample?.fps,sample?.p95,sample?.intervals,sample?.over50].every(Number.isSafeInteger)||
+    sample.fps<1||sample.p95<1||sample.intervals<1||sample.over50<0||sample.over50>sample.intervals)return null;
+ const reading={fps:sample.fps,p95:sample.p95,intervals:sample.intervals,over50:sample.over50};
+ const same=priorKey===key?prior:[];
+ return [...same.slice(-2),reading];
+}
+function recentFrameWindowSummary(records){
+ if(records.length<2)return '';
+ return '\nПоследние окна по 3 с в тех же условиях (включая замер выше): '+records.length+'.\n'+
+  records.map(({fps,p95,intervals,over50},index)=>'Окно '+(index+1)+': '+fps+' кадров/с · p95 '+p95+
+   ' мс · >50 мс: '+over50+' из '+intervals+'.').join('\n');
+}
 function updateLocalFrameReport(){
  const summary=lastFrameWindow||'Змейка.io · замер в тренировке\nНет завершённого окна 3 с. Это не частота экрана и не пинг.';
- lastFrameReport=summary+'\nПаузы на переднем плане (>500 мс): '+framePauseCount+
+ lastFrameReport=summary+recentFrameWindowSummary(recentFrameWindows)+'\nПаузы на переднем плане (>500 мс): '+framePauseCount+
   (framePauseCount?' · самая длинная '+framePauseMax+' мс.':'.')+
   (trainingFeedGapCount?'\nПаузы без принятого обновления (от 600 мс): '+trainingFeedGapCount+
     (trainingFeedGapCount===9999?'+.':'.'):'');
@@ -697,7 +717,7 @@ function showLocalFrameReport(){
 }
 function resetLocalFrameReport({discard=false}={}){
  if(discard)shownFrameReport='';
- frameReportRevision++;lastFrameReport=lastFrameWindow='';framePauseCount=framePauseMax=0;trainingAckMeter?.reset();
+ frameReportRevision++;lastFrameReport=lastFrameWindow='';framePauseCount=framePauseMax=0;recentFrameWindows=[];recentFrameWindowKey='';trainingAckMeter?.reset();
  trainingWireCounts.fill(0);trainingFeedGapCount=0;frameReportIdentity=captureFrameReportIdentity();showLocalFrameReport();
 }
 frameReportSettings?.addEventListener('toggle',()=>{
@@ -719,7 +739,7 @@ frameReportDiscard?.addEventListener('click',event=>{
  resetLocalFrameReport({discard:true}); // Cancels late copy feedback, not a copy already requested.
 });
 frameReportCopy?.addEventListener('click',async event=>{
- if(event.isTrusted!==true||session||!shownFrameReport||!frameReportField||frameReportPanel?.hidden||frameReportSettings?.open===false)return;
+ if(event.isTrusted!==true||session||document.hidden||quickPageParked||!shownFrameReport||!frameReportField||frameReportPanel?.hidden||frameReportSettings?.open===false)return;
  const revision=++frameReportRevision,value=shownFrameReport;
  let timer,copied=false;
  try{
@@ -727,7 +747,7 @@ frameReportCopy?.addEventListener('click',async event=>{
    new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1500);})]);
  }catch{/* The visible read-only field still supports manual copy. */}
  finally{clearTimeout(timer);}
- if(revision!==frameReportRevision||session||document.hidden||value!==shownFrameReport||!frameReportFeedback||frameReportSettings?.open===false)return;
+ if(revision!==frameReportRevision||session||document.hidden||quickPageParked||value!==shownFrameReport||!frameReportFeedback||frameReportSettings?.open===false)return;
  frameReportFeedback.textContent=copied?'Замер скопирован.':'Скопируй замер вручную из поля выше.';
  if(!copied&&document.activeElement===frameReportCopy){frameReportField.focus({preventScroll:true});frameReportField.select();}
 });
@@ -781,50 +801,60 @@ function expireLinkQuality(){
 }
 const frames=[],peerTimeline=makePeerTimeline();
 const quickWaitUi=$('quick-wait'),quickElapsed=$('quick-elapsed');
-const quickTraining=$('quick-training'),quickOffer=$('quick-offer');
-const quickWaitOfferMs=20_000;
+const quickTraining=$('quick-training'),quickOffer=$('quick-offer'),quickRooms=$('quick-rooms'),quickExitStatus=$('quick-exit-status');
+const quickWaitOfferMs=20_000,quickWaitFreshnessMs=1500;
 let quickWait=null,quickWaitTimer=null,quickTrainingFlight=null,quickPageParked=false;
 let quickRematchFlight=null;
+function cancelQuickContinuation(){
+ // Still reconcile the committed leave, but no secondary action can
+ // carry over a tab park or network loss while the reply is pending.
+ for(const flight of [quickTrainingFlight,quickRematchFlight])if(flight)flight.followUp=false;
+}
+const canFollowQuickExit=flight=>flight.followUp&&!document.hidden&&!quickPageParked&&navigator.onLine!==false;
 function confirmedSoloQuick(){
  return Boolean(session?.quick&&snapshot?.round?.phase==='waiting'&&snapshot.players.length===1&&
    snapshot.players[0].id===session.id&&!snapshot.players[0].bot);
 }
 function quickWaitingAlone(){
- return confirmedSoloQuick()&&online&&!document.hidden&&!quickPageParked&&navigator.onLine!==false;
+ return confirmedSoloQuick()&&online&&!document.hidden&&!quickPageParked&&navigator.onLine!==false&&
+  performance.now()-latestAt<quickWaitFreshnessMs;
 }
 function hideQuickWait(){
- const wasFocused=quickTraining&&document.activeElement===quickTraining;
+ const wasFocused=(quickTraining&&document.activeElement===quickTraining)||(quickRooms&&document.activeElement===quickRooms);
  clearTimeout(quickWaitTimer);quickWaitTimer=null;
  if(quickWaitUi)quickWaitUi.hidden=true;
  if(quickTraining)quickTraining.hidden=true;
+ if(quickRooms)quickRooms.hidden=true;
+ if(quickExitStatus)quickExitStatus.textContent='';
  if(quickOffer)quickOffer.textContent='';
  if(wasFocused)focusArena();
 }
 function resetQuickWait(){
  quickWait=null;hideQuickWait();
 }
-function elapsedQuickWait(wait){
- return wait.elapsed+(wait.segmentAt===null?0:Math.max(0,performance.now()-wait.segmentAt));
+function elapsedQuickWait(wait,now=performance.now()){
+ return wait.elapsed+(wait.segmentAt===null?0:Math.max(0,now-wait.segmentAt));
 }
-function pauseQuickWait(){
+function pauseQuickWait(now=performance.now()){
  if(!quickWait||quickWait.seat!==session){resetQuickWait();return;}
  if(quickWait.segmentAt===null)return;
- quickWait.elapsed=elapsedQuickWait(quickWait);quickWait.segmentAt=null;
+ quickWait.elapsed=elapsedQuickWait(quickWait,now);quickWait.segmentAt=null;
  quickWait.revision++;hideQuickWait();
 }
 function renderQuickWait(wait,revision){
  if(quickWait!==wait||wait.revision!==revision)return; // A prior seat or paused segment cannot paint.
  quickWaitTimer=null;
  if(wait.seat!==session||!confirmedSoloQuick()){resetQuickWait();return;}
- if(!quickWaitingAlone()){pauseQuickWait();return;}
- const elapsed=elapsedQuickWait(wait),seconds=Math.floor(elapsed/1000);
+ const now=performance.now();
+ if(!quickWaitingAlone()){pauseQuickWait(now-latestAt>=quickWaitFreshnessMs?latestAt:now);return;}
+ const elapsed=elapsedQuickWait(wait,latestAt),seconds=Math.floor(elapsed/1000);
  const label=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
  if(quickElapsed.textContent!==label)quickElapsed.textContent=label;
  if(elapsed>=quickWaitOfferMs&&quickTraining.hidden){
   quickTraining.hidden=false;
   quickOffer.textContent='Можно продолжить поиск или открыть тренировку.';
  }
- quickWaitTimer=setTimeout(()=>renderQuickWait(wait,revision),1000-elapsed%1000);
+ quickWaitTimer=setTimeout(()=>renderQuickWait(wait,revision),Math.min(1000-elapsedQuickWait(wait,now)%1000,Math.max(1,latestAt+quickWaitFreshnessMs-now)));
 }
 function observeQuickWait(){
  // A mixed old document may omit the optional section; leave the static
@@ -835,10 +865,15 @@ function observeQuickWait(){
   return;
  }
  if(!quickWaitingAlone()){if(quickWait)pauseQuickWait();return;}
- if(quickWait?.seat!==session)quickWait={seat:session,elapsed:0,segmentAt:null,revision:0};
+ if(quickWait?.seat!==session)quickWait={seat:session,elapsed:0,segmentAt:null,revision:0,lastConfirmedAt:latestAt};
+ // A new frame may arrive before a parked timer runs. Retire that gap
+ // before updating the timestamp, and never count it as connected wait.
+ if(quickWait.segmentAt!==null&&latestAt-quickWait.lastConfirmedAt>=quickWaitFreshnessMs)
+  pauseQuickWait(quickWait.lastConfirmedAt);
+ quickWait.lastConfirmedAt=latestAt;
  if(quickWait.segmentAt!==null)return;
  quickWait.segmentAt=performance.now();
- quickWaitUi.hidden=false;renderQuickWait(quickWait,++quickWait.revision);
+ quickWaitUi.hidden=false;if(quickRooms)quickRooms.hidden=false;renderQuickWait(quickWait,++quickWait.revision);
 }
 async function quickRecoveryCanContinue(seat,stillCurrent){
  const flight=quickTrainingFlight?.seat===seat?quickTrainingFlight:quickRematchFlight;
@@ -874,9 +909,10 @@ function saveLocalSetting(key,value){
  catch{markPreferenceStorage(key,'write',false);return;}
  markPreferenceStorage(key,'write',true);
 }
+const minimapPreference=value=>value==='always'||value==='off'?value:'auto';
 const readPreferences=()=>{
  const p=readLocalSetting(preferencesKey);
- return {reduce:p?.reduce===true,left:p?.left===true,lightRender:p?.lightRender===true,frameDetail:p?.frameDetail===true,touchAim:p?.touchAim===true};
+ return {reduce:p?.reduce===true,left:p?.left===true,lightRender:p?.lightRender===true,frameDetail:p?.frameDetail===true,touchAim:p?.touchAim===true,minimap:minimapPreference(p?.minimap)};
 };
 const practiceBestKey='snake.training-best.v1',practiceBestNote=$('training-best-note');
 const practiceBestPreview=$('training-best-preview'),arenaPreferenceKey='snake.play-arena.v1';
@@ -900,6 +936,8 @@ function paintTrainingLobbyRecord(){
 let preferences=readPreferences(),quietEffects=false,lobbyTrigger=null;
 const reduceInput=$('pref-reduce'),leftInput=$('pref-left'),boostControl=$('boost');
 const lightRenderInput=$('pref-light-render'),frameDetailInput=$('pref-frame-detail'),touchAimInput=$('pref-touch-aim');
+const minimapInput=$('pref-minimap');
+const measuredTraining=$('open-measured-training');
 const touchAimMarker=$('touch-aim-marker');
 const boostBar=boostControl.parentElement;
 function applyPreferences(){
@@ -907,6 +945,7 @@ function applyPreferences(){
  if(lightRenderInput)lightRenderInput.checked=preferences.lightRender;
  if(frameDetailInput)frameDetailInput.checked=preferences.frameDetail;
  if(touchAimInput)touchAimInput.checked=preferences.touchAim;
+ if(minimapInput)minimapInput.value=preferences.minimap;
  quietEffects=reduced.matches||preferences.reduce;
  document.documentElement.toggleAttribute('data-snake-quiet',quietEffects);
  if(preferences.left&&boostBar.firstElementChild!==boostControl)boostBar.prepend(boostControl);
@@ -917,7 +956,8 @@ function savePreferences(){
  preferences={reduce:reduceInput.checked,left:leftInput.checked,
   lightRender:lightRenderInput?lightRenderInput.checked:before,
   frameDetail:frameDetailInput?frameDetailInput.checked:detailBefore,
-  touchAim:touchAimInput?touchAimInput.checked:preferences.touchAim};
+  touchAim:touchAimInput?touchAimInput.checked:preferences.touchAim,
+  minimap:minimapInput?minimapPreference(minimapInput.value):preferences.minimap};
  saveLocalSetting(preferencesKey,preferences);
  applyPreferences();
  if(before!==preferences.lightRender&&session)syncViewport();
@@ -928,6 +968,7 @@ leftInput.addEventListener('change',savePreferences);
 lightRenderInput?.addEventListener('change',savePreferences);
 frameDetailInput?.addEventListener('change',savePreferences);
 touchAimInput?.addEventListener('change',savePreferences);
+minimapInput?.addEventListener('change',savePreferences);
 function watchMediaQuery(query,listener){
  // Older Safari exposes addListener, not the EventTarget method.
  if(typeof query.addEventListener==='function')query.addEventListener('change',listener);
@@ -1058,9 +1099,13 @@ function playSnapshotAudio(obj,s,restored){
 let priorAlive=new Map(),impactRound='';const impacts=[];
 const foodBursts=[];
 function canvasContext(){
- const c=document.createElement('canvas');c.width=worldW;c.height=worldH;
- const g=c.getContext('2d');g.setTransform(c.width/worldW,0,0,c.height/worldH,0,0);
- return {c,g};
+ try{
+  const c=document.createElement('canvas');c.width=worldW;c.height=worldH;
+  const g=c.getContext('2d');
+  if(!g)return null;
+  g.setTransform(c.width/worldW,0,0,c.height/worldH,0,0);
+  return {c,g};
+ }catch{return null;} // Optional cache allocation can fail on a constrained browser.
 }
 function presentationSize(rect,density,worldWidth,light){
  const dpr=Math.min(light?1:2,Number.isFinite(density)&&density>0?density:1);
@@ -1074,16 +1119,22 @@ function syncViewport(){
  viewport=rect;
  const {width:w,height:h}=presentationSize(rect,devicePixelRatio,worldW,preferences.lightRender);
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;view=null;resetFrameTiming();}
- if(gridLayer){queueArenaFrame();return;}
- const layer=canvasContext();gridLayer=layer.c;
- drawArena(layer.g,worldW,worldH,session?.arena);
- foodLayer=canvasContext();foodAt=null;foodDeferred=Boolean(snapshot);queueArenaFrame();
+ // null = not attempted for this seat; false = use the direct fallback.
+ if(gridLayer!==null){queueArenaFrame();return;}
+ const layer=canvasContext();gridLayer=layer?.c??false;
+ if(layer)drawArena(layer.g,worldW,worldH,session?.arena);
+ foodLayer=canvasContext()??false;foodAt=null;foodDeferred=Boolean(foodLayer&&snapshot);queueArenaFrame();
 }
-new ResizeObserver(syncViewport).observe(canvas);
+// Entry, resize, orientation and scroll already measure the canvas.
+// A missing or restricted observer must not stop loading the game.
+if(typeof globalThis.ResizeObserver==='function'){
+ try{new globalThis.ResizeObserver(syncViewport).observe(canvas);}catch{/* Window events still apply. */}
+}
 addEventListener('resize',syncViewport);
 function revealCompactArenaTop(){
  if(typeof globalThis.scrollTo!=='function'||!session||
-    !matchMedia('(pointer:coarse)').matches||innerWidth>1024||innerHeight>700)return;
+    !matchMedia('(pointer:coarse)').matches||innerWidth>1024||
+    (innerHeight>700&&(!portrait.matches||innerWidth>500)))return;
  // Lobby scroll and orientation anchoring can otherwise leave the top
  // HUD under a system inset even though the game itself has safe padding.
  globalThis.scrollTo({top:0,behavior:'instant'});
@@ -1148,7 +1199,7 @@ function setFrame(obj,restored=false,onAccepted){
    }
    for(const k of inputSent.keys())if(k<=lastAck)inputSent.delete(k);
  }
- const prior=frames.at(-1);
+ const prior=frames[frames.length-1];
  // The server clock is the fixed tick, not packet arrival spacing.
  // Resynchronise on reconnect or a network stall instead of animating old data.
  const expected=prior?prior.at+(obj.tick-prior.tick)*40:latestAt;
@@ -1185,7 +1236,7 @@ function snapshotFoodTints(obj){
  return wideTraining(session)&&Array.isArray(obj.foodTints)&&obj.foodTints.length===obj.food.length?obj.foodTints:null;
 }
 function markFoodLayerForPaint(obj,active){
- if(!foodLayer)return false;
+ if(!foodLayer)return foodLayer===false&&!sameFoodLayer(foodAt,obj.food,snapshotFoodTints(obj));
  // Several snapshots can arrive before one visible frame. Only paint
  // the newest one; an idle arena still wakes for a real food change.
  if(!foodDeferred&&(active||document.hidden||quickPageParked||
@@ -1206,7 +1257,7 @@ function resetFrameTiming(){
  frameTimingContext=null;
  trainingAckBoundary=performance.now();
  frameTimingMeter?.reset();
- if(frameDetail){frameDetail.hidden=true;frameDetail.textContent='';}
+ if(frameDetail){frameDetail.hidden=true;frameDetail.textContent='';if(frameDetail.dataset)delete frameDetail.dataset.timingWindows;}
 }
 function paintFrameTiming(now,own){
  if(!frameDetail||!frameTimingMeter)return;
@@ -1215,12 +1266,18 @@ function paintFrameTiming(now,own){
  if(!active||!viewport){if(!frameDetail.hidden)resetFrameTiming();return;}
  const width=Math.round(viewport.width),height=Math.round(viewport.height),
   density=Math.round((devicePixelRatio||1)*100)/100,compactPortrait=portrait.matches;
- if(!sameFrameTimingContext(frameTimingContext,width,height,canvas,density,quietEffects,preferences.lightRender,compactPortrait)){
+ const orientation=arenaOrientation.matches?'portrait':'landscape',minimap=preferences.minimap;
+ const arena=snapshot.arena??session.arena,world=snapshot.world,round=snapshot.round.number;
+ const wide=wideTraining(session),challenge=wide&&wideChallengeEnabled;
+ if(!sameFrameTimingContext(frameTimingContext,width,height,canvas,density,quietEffects,preferences.lightRender,compactPortrait,orientation,minimap)||
+    frameTimingContext.round!==round||frameTimingContext.arena!==arena||frameTimingContext.worldW!==world?.width||
+    frameTimingContext.worldH!==world?.height||frameTimingContext.wide!==wide||frameTimingContext.challenge!==challenge){
   // CSS size, effective device settings and the clamped canvas buffer
   // can change independently. Do not mix contexts in the same 3s window.
   frameTimingMeter.reset();
   frameTimingContext={width,height,bufferW:canvas.width,bufferH:canvas.height,density,
-   quiet:quietEffects,light:preferences.lightRender,compactPortrait};
+   quiet:quietEffects,light:preferences.lightRender,compactPortrait,orientation,minimap,round,arena,worldW:world?.width,worldH:world?.height,wide,challenge};
+  if(frameDetail.dataset)delete frameDetail.dataset.timingWindows;
   if(frameDetail.textContent!=='Замер кадров…')frameDetail.textContent='Замер кадров…';
  }
  if(frameDetail.hidden)frameDetail.hidden=false;
@@ -1230,9 +1287,17 @@ function paintFrameTiming(now,own){
   if(Number.isFinite(sample.pauseMs)&&sample.pauseMs>500){
    framePauseCount++;framePauseMax=Math.max(framePauseMax,sample.pauseMs);updateLocalFrameReport();
   }else{
-   const scene=trainingFrameSetting(snapshot,session,wideTraining(session),wideChallengeEnabled);
-   const report=makeLocalFrameReport(sample,viewport,canvas,density,preferences.lightRender,quietEffects,scene);
-   if(report){lastFrameWindow=report;updateLocalFrameReport();}
+   const scene=trainingFrameSetting(snapshot,session,wide,challenge);
+   const report=makeLocalFrameReport(sample,viewport,canvas,density,preferences.lightRender,quietEffects,scene,frameTimingContext);
+   if(report){
+    lastFrameWindow=report;
+    // The meter produces one sample per disjoint, completed window.
+    const key=JSON.stringify(frameTimingContext);
+    const recent=scene?appendFrameWindow(recentFrameWindows,recentFrameWindowKey,key,sample):null;
+    recentFrameWindows=recent??[];recentFrameWindowKey=recent?key:'';
+    if(frameDetail.dataset)frameDetail.dataset.timingWindows=String(recentFrameWindows.length);
+    updateLocalFrameReport();
+   }
   }
  }
  const p95=typeof sample==='number'?sample:sample?.p95;
@@ -1257,12 +1322,21 @@ let retryTimer, keys=new Set(), retryCount=0,recoveringAt=null,paintedRound='',r
 const boostKeys=new Set();
 let boostPointer=null,steeringSource=null;
 let trackedPointerType=null,boostPointerType=null;
+let controlEpoch=0;
+let rotationEpoch=0;
+const positionalControl=source=>source==='touch'||source==='pen';
+const controlContext=new WeakMap();
 const gameInputPageActive=()=>!document.hidden&&!quickPageParked&&!deviceControlsUnavailable();
 function syncBoostInput(authored=false){setBoost(boostKeys.size>0||boostPointer!==null,authored);}
 function clearGameInput(){
+ controlEpoch++;
  lesson?.interrupt();
  const arenaPointer=trackedPointer,pressedPointer=boostPointer;
  hideTouchAim();
+ // Clear unsent intent from the local comparison heading too. Otherwise
+ // the first fresh turn in that direction is incorrectly treated as a no-op.
+ // A forced boost release also must not carry a retired heading.
+ if(boosting||steeringSource!==null)angle=queue?.lastAim()??authoritativeAim(snapshot?.players.find(p=>p.id===session?.id),0);
  keys.clear();boostKeys.clear();steeringSource=null;trackedPointer=null;boostPointer=null;setBoost(false);
  for(const [element,id] of [[canvas,arenaPointer],[boostControl,pressedPointer]]){
   try{if(id!==null&&element.hasPointerCapture?.(id))element.releasePointerCapture(id);}catch{/* Already cancelled. */}
@@ -1287,10 +1361,15 @@ function endlessDefeatStats(frame,seat,own){
  const best=Math.max(own.score,endlessAttemptScores.get(seat)??0);
  return [own.score,kills,best];
 }
+let spectatorFinalFocus=null;
 function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='',rewardProfile=false,settling=false,guestOffer=false,spectator=null,replay='',endlessRecap=null){
+ if(!spectator)paintSpectatorScore();
  const hasResult=Boolean(msg&&ranking.length);
  if(!hasResult)shownFinal=null;
  const mine=hasResult?ranking.find(player=>player.id===session?.id):null;
+ const v2=snapshot?.rules==='v2',resultUnit=v2?' оч.':' ед.';
+ const personalScore=ownFinalScore(mine,ranking,v2);
+ const jumpToRow=Boolean(personalScore&&ranking.length>=5);
  const resultTone=!mine||!Number.isSafeInteger(mine.rank)||mine.rank<1?'':ranking.length===1?'solo':
   mine.rank!==1?'place':ranking.some(player=>player.id!==mine.id&&player.rank===1)?'tie':'win';
  const resultContext=hasResult?context:'',resultRewardNote=hasResult?rewardNote:'';
@@ -1298,10 +1377,15 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
  const showRewardProfile=hasResult&&rewardProfile===true;
  const showGuestOffer=hasResult&&!showRewardProfile&&guestOffer===true;
  const showSettlingHelp=Boolean(msg&&!hasResult&&settling===true);
- const watched=typeof spectator?.nick==='string'&&spectator.nick?'Смотришь: '+spectator.nick:'';
+ const round=snapshot?.round;
+ if(spectatorFinalFocus&&(spectatorFinalFocus.seat!==session||
+    spectatorFinalFocus.number!==round?.number||(!showSettlingHelp&&!hasResult)))
+  spectatorFinalFocus=null;
+ const watchPending=spectator?.pending===true;
+ const watched=typeof spectator?.nick==='string'&&spectator.nick?(watchPending?'Последняя камера: ':'Смотришь: ')+spectator.nick:'';
  const canSwitch=spectator?.canSwitch===true;
  const recap=!hasResult&&msg&&allow?endlessRecap:null;
- const key=JSON.stringify([msg,allow,launch,ranking,resultTone,resultContext,resultRewardNote,resultReplay,showRewardProfile,showSettlingHelp,showGuestOffer,Boolean(spectator),watched,canSwitch,recap]);
+ const key=JSON.stringify([msg,allow,launch,ranking,session?.id,v2,personalScore,resultTone,resultContext,resultRewardNote,resultReplay,showRewardProfile,showSettlingHelp,showGuestOffer,Boolean(spectator),watched,canSwitch,watchPending,recap]);
  if(roundUiKey===key)return;
  roundUiKey=key;
  const layer=$('overlay');
@@ -1309,22 +1393,31 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
  if(resultTone)layer.dataset.resultTone=resultTone;
  else if(layer.dataset.resultTone!==undefined)delete layer.dataset.resultTone;
  $('overlay').classList.toggle('is-spectating',Boolean(spectator));
- const spectatorButton=$('spectator-next');
- if(spectatorButton){
-  const wasFocused=document.activeElement===spectatorButton;
-  spectatorButton.hidden=!canSwitch;
-  if(!canSwitch&&wasFocused)focusArena();
+ const switcher=$('spectator-switch'),focused=document.activeElement;
+ let moveSpectatorFocus=false;
+ if(switcher)switcher.hidden=!canSwitch;
+ for(const id of ['spectator-prev','spectator-next']){
+  const button=$(id);
+  if(!button)continue;
+  const visible=canSwitch&&(id!=='spectator-prev'||typeof motion.previousSpectator==='function');
+  button.hidden=!visible;
+  button.setAttribute?.('aria-disabled',String(watchPending||!visible));
+  if(!visible&&focused===button)moveSpectatorFocus=true;
  }
  const spectatorNote=$('spectator-watch');
  if(spectatorNote){spectatorNote.hidden=!watched;if(spectatorNote.textContent!==watched)spectatorNote.textContent=watched;}
- const start=$('round-start'),respawn=$('respawn'),focused=document.activeElement;
+ const start=$('round-start'),respawn=$('respawn');
  $('overlay').hidden=!msg;respawn.hidden=!allow;start.hidden=!launch;if(launch)start.textContent=launch;
  if(!launch)setRoomActionCue('round-start');
  if(!allow)setRoomActionCue('respawn');
  if((focused===start&&!launch)||(focused===respawn&&!allow))focusArena();
  const list=$('round-results'),newResults=list.hidden&&hasResult;
  list.hidden=$('result-eyebrow').hidden=!ranking.length;
- if(focused===list&&list.hidden)focusArena();
+ const personal=$('result-personal'),personalLabel=$('result-own-score'),ownRowButton=$('result-own-row');
+ if(personal)personal.hidden=!personalScore;
+ if(personalLabel&&personalLabel.textContent!==personalScore)personalLabel.textContent=personalScore;
+ if(ownRowButton)ownRowButton.hidden=!jumpToRow;
+ if((focused===list&&list.hidden)||(focused&&focused===ownRowButton&&!jumpToRow))focusArena();
  setResultNotes(resultContext,resultRewardNote,showRewardProfile,showGuestOffer);
  const replayNote=$('result-replay');
  if(replayNote){replayNote.hidden=!resultReplay;if(replayNote.textContent!==resultReplay)replayNote.textContent=resultReplay;}
@@ -1338,13 +1431,32 @@ function overlay(msg='',allow=false,launch='',ranking=[],context='',rewardNote='
   }
  }
  // Change the action buttons on reconnect without removing readable results.
- const v2=snapshot?.rules==='v2',resultUnit=v2?' оч.':' ед.';
  const resultsKey=JSON.stringify([session?.id,v2,ranking]);
  if(list.dataset.results!==resultsKey){
+  if(focused&&list.contains?.(focused)){
+   if(list.hidden)focusArena();
+   else list.focus?.({preventScroll:true});
+  }
   list.dataset.results=resultsKey;
-  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+resultUnit+(v2?gameplayKills(p):'');if(p.id===session?.id)el.className='result-own';el.append(rank,nick,score);return el;}));
+  list.replaceChildren(...ranking.map(p=>{const el=document.createElement('li');const rank=document.createElement('span'),nick=document.createElement('span'),score=document.createElement('strong');rank.className='rank';rank.textContent='№'+p.rank;nick.textContent=p.nick+(p.bot?' [бот]':'')+(p.id===session?.id?' (ты)':'')+(p.disconnectReason==='disconnect_timeout'?' · нет связи':'');score.textContent=p.score+resultUnit+(v2?gameplayKills(p):'');if(p.id===session?.id){el.className='result-own';el.tabIndex=-1;}el.append(rank,nick,score);return el;}));
  }
  if(newResults)list.scrollTop=0;
+ const finishCameraFocus=hasResult&&spectatorFinalFocus&&focused===$('board');
+ if(hasResult)spectatorFinalFocus=null;
+ if(moveSpectatorFocus||finishCameraFocus){
+  // Keep the focus handoff through an intermediate save, but never
+  // take focus back from another control or another room/round.
+  if(hasResult&&typeof list.focus==='function')list.focus({preventScroll:true});
+  else{
+   if(showSettlingHelp&&session&&Number.isSafeInteger(round?.number))
+    spectatorFinalFocus={seat:session,number:round.number};
+   focusArena();
+  }
+ }
+}
+function ownFinalScore(player,ranking,v2){
+ if(ranking.length<2||!Number.isSafeInteger(player?.score)||player.score<0)return '';
+ return 'Твой счёт: '+player.score+(v2?' оч.':' ед.');
 }
 function syncClockSemantics(clock,label=''){
  // Waiting, saving and results are labels, not countdown timers.
@@ -1370,7 +1482,7 @@ function playableFeedBaseline(frame){
  if(!Number.isSafeInteger(frame?.tick)||frame.tick<0)return null;
  const round=frame.round;
  if(round==null)return {tick:frame.tick,round:null};
- if(!Number.isSafeInteger(round.number)||round.number<0||!Object.hasOwn(feedPhaseRank,round.phase))return null;
+ if(!Number.isSafeInteger(round.number)||round.number<0||!Object.prototype.hasOwnProperty.call(feedPhaseRank,round.phase))return null;
  return {tick:frame.tick,round:round.number,phase:round.phase};
 }
 function feedFrameAdvances(baseline,frame){
@@ -1379,7 +1491,7 @@ function feedFrameAdvances(baseline,frame){
  const round=frame.round;
  if(baseline.round===null)return round==null&&frame.tick>baseline.tick;
  if(!Number.isSafeInteger(round?.number)||round.number<baseline.round||
-    !Object.hasOwn(feedPhaseRank,round.phase))return false;
+    !Object.prototype.hasOwnProperty.call(feedPhaseRank,round.phase))return false;
  if(round.number>baseline.round)return true;
  const phase=feedPhaseRank[round.phase],previous=feedPhaseRank[baseline.phase];
  return phase>previous||(phase===previous&&frame.tick>baseline.tick);
@@ -1434,13 +1546,17 @@ function retainShownFinal(message,retrying=true){
  state(message);
  return true;
 }
-function sendControl(authoredTurn=false,authoredBoost=false){if(online&&queue&&roundPlaying()){
+function sendControl(authoredTurn=false,authoredBoost=false,releaseBoost=false){
+ const active=gameInputPageActive();
+ if(!online||!queue||!roundPlaying()||(!active&&(!releaseBoost||navigator.onLine===false)))return;
  const payload={seq:++seq,angle,boost:boosting};
- if(authoredTurn&&!document.hidden)lesson?.markTurn({seq:payload.seq,angle:payload.angle});
- if(authoredBoost&&gameInputPageActive())lesson?.markBoost?.({seq:payload.seq,boost:payload.boost});
+ controlContext.set(payload,{epoch:controlEpoch,release:releaseBoost&&!boosting,
+  rotation:positionalControl(steeringSource)?rotationEpoch:null});
+ if(authoredTurn&&active)lesson?.markTurn({seq:payload.seq,angle:payload.angle});
+ if(authoredBoost&&active)lesson?.markBoost?.({seq:payload.seq,boost:payload.boost});
  queue.offer(payload);
-}}
-function setBoost(flag,authored=false){if(flag&&(!online||!roundPlaying()||!gameInputPageActive()))return;if(boosting===flag)return;boosting=flag;$('boost').setAttribute('aria-pressed',String(flag));sendControl(false,authored);}
+}
+function setBoost(flag,authored=false){if(flag&&(!online||!roundPlaying()||!gameInputPageActive()))return;if(boosting===flag)return;boosting=flag;$('boost').setAttribute('aria-pressed',String(flag));sendControl(false,authored,!flag);}
 function setAngle(next){if(!Number.isFinite(next)||Math.abs(Math.atan2(Math.sin(next-angle),Math.cos(next-angle)))<.014)return;angle=next;sendControl(true);}
 // Only these short requests combine a deadline with explicit
 // cancellation. Avoid requiring AbortSignal.any for gameplay.
@@ -1457,8 +1573,21 @@ function scopedRequestAbort(ms,parent){
 }
 function queueFor(s){
  const flights=new Map();
+ let lastAim=null,lastBoost=false;
  const controlQueue=makeControlQueue({send:async payload=>{
-  if(session!==s||!online)return true;
+  if(session!==s||!online||!roundPlaying())return true;
+  const meta=controlContext.get(payload),release=meta?.release&&!boosting&&navigator.onLine!==false;
+  // A queued turn can otherwise escape after backgrounding or after
+  // a focus reset. Only the safety release may cross that boundary.
+  if(!release&&(meta?.epoch!==controlEpoch||!gameInputPageActive()))return true;
+  if(meta?.rotation!=null&&meta.rotation!==rotationEpoch){
+   if(payload.boost===lastBoost)return true;
+   // The boost edge itself may still be intentional (keyboard/mouse).
+   // Send it without the obsolete touch-space heading.
+   const own=snapshot?.players.find(p=>p.id===s.id);
+   payload={...payload,angle:lastAim??authoritativeAim(own,0)};
+  }
+  lastAim=payload.angle;lastBoost=payload.boost;
   if(gameInputPageActive()&&!inputSent.has(payload.seq))inputSent.set(payload.seq,performance.now());
   while(inputSent.size>64)inputSent.delete(inputSent.keys().next().value);
   const flight={abort:scopedRequestAbort(1600),confirmed:false,timer:null};
@@ -1472,6 +1601,7 @@ function queueFor(s){
  }});
  return {
   offer:controlQueue.offer,
+  lastAim:()=>lastAim,
   acknowledge(through){
    // The live frame says the server has already applied this sequence
    // (or a newer one). A missing HTTP reply must not keep all slots busy.
@@ -1498,7 +1628,9 @@ const terminalMessages={
   session:'Игровая сессия истекла. Создай комнату или начни новый поиск.',
   room:'Комната уже закрылась. Создай новую или попроси друга прислать свежий код.'
 };
+let lobbyMessageRevision=0;
 function lobbyMessage(msg='',needsAccess=false,needsRefresh=false,atDirectory=false,canRetryResume=false){
+  lobbyMessageRevision++;
   $('lobby-status').textContent=msg;
   for(const id of ['lobby-find-active-room','lobby-browse-existing-rooms','lobby-capacity-classic','lobby-capacity-hint']){const node=$(id);if(node)node.hidden=true;}
   const nearList=$('room-directory-admission');
@@ -1543,7 +1675,7 @@ function returnToLobby(msg='',needsAccess=false){
       !lobbyTrigger.disabled&&!lobbyTrigger.closest?.('[hidden]');
     const returnTarget=fromDirectory&&(!usableTrigger||!directory?.open)?summary:usableTrigger?lobbyTrigger:null;
     const target=needsAccess?$('lobby-access'):returnTarget??($('solo').hidden?$('submit'):$('solo'));
-    target.focus({preventScroll:!fromDirectory||needsAccess});
+    target.focus({preventScroll:needsAccess||!fromDirectory&&target!==measuredTraining});
   }
   lobbyTrigger=null;
   if(!needsAccess)requestRoomDirectoryRefresh?.();
@@ -1770,9 +1902,20 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
    }
   }
  });
- const maskRoomPassword=()=>{editingTouch=null;passwordEditRevision++;setRoomPasswordVisible(false);};
+ const maskRoomPassword=(keepSelection=false)=>{
+  const wasEditing=keepSelection&&!document.hidden&&password.type==='text'&&document.activeElement===password;
+  const selection=wasEditing?passwordSelection():null;
+  editingTouch=null;passwordEditRevision++;setRoomPasswordVisible(false);
+  if(selection){
+   if(document.activeElement===document.body)password.focus({preventScroll:true});
+   const [start,end,direction]=selection;
+   if(document.activeElement===password&&start!==null&&end!==null)password.setSelectionRange(start,end,direction??'none');
+  }
+ };
  document.addEventListener('visibilitychange',()=>{if(document.hidden)maskRoomPassword();});
- addEventListener('pagehide',maskRoomPassword);
+ addEventListener('pagehide',()=>maskRoomPassword());
+ // Losing the connection retires the visible value, not the room draft.
+ addEventListener('offline',()=>maskRoomPassword(true));
  const access=form.elements.roomAccess,makeOpen=$('room-listing-make-open');
  const changeRoomAccess=()=>{
   setRoomPasswordVisible(false);password.value='';password.removeAttribute('aria-invalid');lobbyMessage();syncArenaOption();
@@ -1842,24 +1985,52 @@ $('arcade-arena-swap')?.addEventListener('click',event=>{
 });
 form.onsubmit=e=>{e.preventDefault();void joinRoom('regular');};
 $('solo').onclick=()=>joinRoom('training');
+if(measuredTraining&&frameDetailInput&&frameTimingMeter){
+ measuredTraining.hidden=false;
+ measuredTraining.addEventListener('click',async event=>{
+  if(event.isTrusted!==true||session||joiningRoom||ambiguousInvite||document.hidden||quickPageParked||
+     measuredTraining.getAttribute('aria-disabled')==='true')return;
+  if(navigator.onLine!==false&&!preferences.frameDetail){
+   frameDetailInput.checked=true;
+   savePreferences();
+  }
+  measuredTraining.setAttribute('aria-disabled','true');
+  try{await joinRoom('training',false,false,null,undefined,false,measuredTraining);}
+  finally{measuredTraining.removeAttribute('aria-disabled');}
+ });
+}
+
 $('quick').onclick=()=>joinRoom('quick');
 if(lessonEntry)lessonEntry.onclick=()=>joinRoom('training',true);
 if(wideEntry)wideEntry.onclick=()=>joinRoom('training',false,true);
 if(wideChallengeEntry)wideChallengeEntry.onclick=()=>joinRoom('training',false,true,null,undefined,true);
-async function loadTrainingLesson(){
+async function loadTrainingLesson(controller){
  let timer;
+ const cancel=()=>controller.abort();
+ const visibility=()=>{if(document.hidden)cancel();};
+ document.addEventListener('visibilitychange',visibility);
+ addEventListener('pagehide',cancel);addEventListener('offline',cancel);
  try{
-  // A stalled optional asset must not hold the ordinary lobby controls.
-  // Expiry only abandons this attempt; a late import never admits a seat.
+  if(document.hidden||quickPageParked||navigator.onLine===false)cancel();
+  if(controller.signal.aborted)throw Error('training_lesson_parked');
+  // A pending import is not a request for a seat. Retire this click if
+  // the user leaves the screen or loses network before posting /room.
   const module=await Promise.race([
    import('./training-lesson.js'),
-   new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('training_lesson_timeout')),5000);})
+   new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(Error('training_lesson_timeout')),5000);
+    controller.signal.addEventListener('abort',()=>reject(Error('training_lesson_parked')),{once:true});
+   })
   ]);
   return module.makeTrainingLesson();
- }finally{clearTimeout(timer);}
+ }finally{
+  clearTimeout(timer);
+  document.removeEventListener('visibilitychange',visibility);
+  removeEventListener('pagehide',cancel);removeEventListener('offline',cancel);
+ }
 }
 const offlineAdmissionNotice='Нет связи. Запрос не отправлен. Подключись к интернету и попробуй снова.';
-async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=null,arenaOverride,withWideChallenge=false){
+async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=null,arenaOverride,withWideChallenge=false,trainingTrigger=null){
   if(joiningRoom||session||ambiguousInvite)return;
   const showAdmission=(msg,access,refresh)=>lobbyMessage(msg,access,refresh,Boolean(directoryTrigger));
   if(navigator.onLine===false){showAdmission(offlineAdmissionNotice);return;}
@@ -1899,7 +2070,7 @@ async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=
     }else showAdmission(uncertain);
   };
   joiningRoom=true;syncArenaOption();
-  const trigger=withWideChallenge?wideChallengeEntry:withWide?wideEntry:withLesson?lessonEntry:intent==='quick'?$('quick'):intent==='training'?$('solo'):directoryTrigger??$('submit');
+  const trigger=withWideChallenge?wideChallengeEntry:withWide?wideEntry:withLesson?lessonEntry:intent==='quick'?$('quick'):intent==='training'?(trainingTrigger??$('solo')):directoryTrigger??$('submit');
   const restoreFocus=Boolean(trigger&&document.activeElement===trigger);
   lobbyTrigger=trigger;
   $('submit').disabled=$('quick').disabled=$('solo').disabled=true;
@@ -1912,8 +2083,13 @@ async function joinRoom(intent,withLesson=false,withWide=false,directoryTrigger=
   try{
     let trainingLesson=null;
     if(withLesson){
-      try{trainingLesson=await loadTrainingLesson();}
-      catch{showAdmission('Урок не загрузился. Можно запустить обычную тренировку.');return;}
+      try{trainingLesson=await loadTrainingLesson(admission);}
+      catch{
+       showAdmission(admission.signal.aborted?
+        'Урок не начат. Открой его ещё раз, когда будешь готов.':
+        'Урок не загрузился. Можно запустить обычную тренировку.');
+       return;
+      }
     }
     slowTimer=setTimeout(()=>showAdmission('Сервер отвечает дольше обычного. Всё ещё жду входа…'),3000);
     // A lost response may follow a committed seat. Never replay this POST or
@@ -2208,7 +2384,7 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   openEditor(true,true,true);
  });
  $('room-directory-create')?.addEventListener('click',()=>openEditor(true));
- $('room-directory-visibility')?.addEventListener('click',()=>openEditor(true,true));
+ $('room-directory-visibility')?.addEventListener('click',()=>openEditor(true,true,true));
  $('room-directory-code')?.addEventListener('click',()=>openEditor(false));
  activeList?.addEventListener('click',()=>{
   if(activeList.hidden||session||joiningRoom)return;
@@ -2231,10 +2407,8 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   directorySummary?.focus();
  });
  $('recheck-listed-room')?.addEventListener('click',()=>{
-  if(!checkingListedSelection||joiningRoom||session||!directory)return;
-  if(directory.open)void refreshDirectory('button');
-  else directory.open=true;
-  directorySummary?.focus();
+  if(!checkingListedSelection||checkingListedSelection==='manual'||joiningRoom||session||navigator.onLine===false)return;
+  void refreshDirectory('selection');
  });
  const say=text=>{if(message.textContent!==text)message.textContent=text;};
  const usableRow=r=>r&&typeof r.code==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(r.code)&&
@@ -2259,20 +2433,26 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   const losingControlFocus=(hideControls&&filters.contains(focused))||(focused===resetFilters&&!filtering);
   filters.hidden=hideControls;
   if(resetFilters)resetFilters.hidden=!filtering;
-  let visible=0,matched=0,pinned=0,now=0,next=0,hiddenLocked=0,losingCardFocus=false;
+  let visible=0,verifiedTotal=0,matched=0,pinned=0,now=0,next=0,hiddenLocked=0,losingCardFocus=false;
   for(const {li,entry,button,unconfirmed} of cardsByCode.values()){
+   if(!unconfirmed)verifiedTotal++;
    const match=(!unconfirmed||access==='all')&&matchesRoomFilter(entry,query,access,mode,arena);
    const fromInvite=!match&&inviteOutsideFilters&&button===highlighted;
    const show=match||fromInvite;
    if(confirmedList&&access==='open'&&!show&&!unconfirmed&&matchesRoomFilter(entry,query,'locked',mode,arena))hiddenLocked++;
    if(show){
-    visible++;if(match)matched++;else pinned++;
-    if(entry.phase==='joinable'&&entry.players<entry.capacity)now++;
-    else if(roomOffersNextRound(entry))next++;
+    visible++;
+    if(!unconfirmed){
+     if(match)matched++;else pinned++;
+     if(entry.phase==='joinable'&&entry.players<entry.capacity)now++;
+     else if(roomOffersNextRound(entry))next++;
+    }
    }else if(li.contains(focused))losingCardFocus=true;
    if(li.hidden===show)li.hidden=!show;
   }
-  const status=filtering?(total?'По фильтру: '+matched+' из '+total+(pinned?' · +1 по приглашению.':'.'):
+  const status=filtering?(total?
+   !verifiedTotal?'Совпадения пока не подтверждены. Фильтры сохранены.':
+   (verifiedTotal<total?'Подтверждено по фильтру: ':'По фильтру: ')+matched+' из '+verifiedTotal+(pinned?' · +1 по приглашению.':'.'):
    'Фильтры включены. В списке пока нет комнат.'):'';
   const withShortcut=status+(hiddenLocked?' С паролем доступны: '+hiddenLocked+'.':'');
   if(filterStatus.textContent!==withShortcut)filterStatus.textContent=withShortcut;
@@ -2283,7 +2463,10 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
    if(availability.textContent!==note)availability.textContent=note;
   }
   if(!document.hidden&&losingControlFocus)(hideControls?reload:filterSummary??reload).focus({preventScroll:true});
-  if(!document.hidden&&losingCardFocus&&!filters.hidden)(filterOptions&&!filterOptions.hidden?queryInput:filterSummary??reload).focus({preventScroll:true});
+  if(!document.hidden&&losingCardFocus&&!filters.hidden){
+   const target=filterOptions&&!filterOptions.hidden?queryInput:filterSummary??reload;
+   target.focus({preventScroll:true});revealLobbyControl(target);
+  }
  }
  if(filterSummary&&filterOptions)filterSummary.onclick=()=>{
   const willOpen=filterOptions.hidden;
@@ -2334,10 +2517,13 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
  };
  function confirmListedSelection(checking){
   if(checkingListedSelection===checking)return;
+  const retry=$('recheck-listed-room'),restore=!checking&&document.activeElement===retry&&!document.hidden;
   checkingListedSelection=checking;syncArenaOption();
+  if(restore)(!pw.disabled&&!pw.closest('[hidden]')?pw:$('clear-friend-code'))?.focus({preventScroll:true});
  }
  const unconfirmedRoomLabel='Доступность не подтверждена · Обнови список';
  function markRoomCardUnconfirmed(card){
+  card.unconfirmed=true;
   const {button,info,action}=card;
   button.setAttribute('aria-disabled','true');button.dataset.availability='unconfirmed';
   if(!action.hidden)action.hidden=true;
@@ -2380,16 +2566,20 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }
  }
  async function refreshDirectory(manual=false){
-  if(!directory.open||session||document.hidden||directoryParked||joiningRoom||(gateBlocked&&!manual))return;
+  const selected=manual==='selection'&&hasListedSelection()?selectedDirectoryCode:null;
+  const hasReadTarget=()=>directory.open||Boolean(selected&&selected===selectedDirectoryCode&&hasListedSelection()&&
+   friendCodeState(form.elements.room.value).code===selected);
+  if(!hasReadTarget()||session||document.hidden||directoryParked||joiningRoom||(gateBlocked&&!manual))return;
   if(navigator.onLine===false){pauseDirectoryForNetwork();return;}
   if(fetching){
    // A click can come after the earlier request already captured old rooms.
    // Preserve one manual refresh without overlapping requests.
-   if(manual){if(manual==='button'||refreshAfterFetch!=='button')refreshAfterFetch=manual;say('Обновляю список…');}
+   if(manual){if(manual==='selection'||!['button','selection'].includes(refreshAfterFetch))refreshAfterFetch=manual;say('Обновляю список…');}
    return;
   }
   fetching=true;
   const read=scopedRequestAbort(4500);directoryRead=read;
+  if(selected)confirmListedSelection('manual');
   list.setAttribute('aria-busy','true');
   const revision=gateRevision,visit=lifecycleRevision;
   if(manual||pausedForNetwork)say('Обновляю список…');
@@ -2397,10 +2587,14 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
    const response=await fetch('/rooms',{cache:'no-store',redirect:'error',signal:read.signal});
    const body=await response.json();
    if(read.signal.aborted)throw Error('directory_read_aborted');
-   if(revision!==gateRevision||visit!==lifecycleRevision||refreshAfterFetch||!directory.open||session||document.hidden||directoryParked||joiningRoom||navigator.onLine===false)return;
+   if(revision!==gateRevision||visit!==lifecycleRevision||refreshAfterFetch||!hasReadTarget()||session||document.hidden||directoryParked||joiningRoom||navigator.onLine===false)return;
    if(response.status===401&&body?.error==='staging_access_required'){
     const active=document.activeElement;
-    blockDirectoryGate(active===reload||list.contains(active)||filters?.contains(active)||routes?.contains(active));
+    blockDirectoryGate(directory.open&&(active===reload||list.contains(active)||filters?.contains(active)||routes?.contains(active)));
+    if(selected&&!directory.open){
+     confirmListedSelection('unconfirmed');lobbyMessage(terminalMessages.access,true);
+     if(active===$('recheck-listed-room')&&!document.hidden)$('lobby-access')?.focus({preventScroll:true});
+    }
     return;
    }
    const draining=response.status===503&&body?.error==='server_draining';
@@ -2478,7 +2672,6 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
      if(!partial){card.li.remove();cardsByCode.delete(code);continue;}
      // An incomplete list cannot confirm that a cached room closed. Keep
      // its label and focus, but the row cannot authorize a new join.
-     card.unconfirmed=true;
      markRoomCardUnconfirmed(card);
      cards.push(card.li);
     }
@@ -2542,12 +2735,13 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   }catch{
    if(revision!==gateRevision||visit!==lifecycleRevision||directoryParked)return;
    if(navigator.onLine===false)pauseDirectoryForNetwork();
-   else if(!refreshAfterFetch&&directory.open&&!session){
+   else if(!refreshAfterFetch&&hasReadTarget()&&!session){
     markDirectoryUnavailable('Не удалось загрузить список. Нажми «Обновить список».');
    }
   }
   finally{
    read.clear();directoryRead=null;fetching=false;list.removeAttribute('aria-busy');
+   if(selected&&selected===selectedDirectoryCode&&checkingListedSelection==='manual')confirmListedSelection(true);
    if(refreshAfterFetch){const next=refreshAfterFetch;refreshAfterFetch=null;void refreshDirectory(next==='auto'?false:next);}
   }
  }
@@ -2579,17 +2773,22 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
   // The form can outlive a closed catalogue; its hint should not claim a
   // request is active when reopening or refreshing is still required.
   if(checkingListedSelection===true)syncArenaOption();
-  if(!directory.open){retireDirectoryRead();clearLinkTarget();return;}
+  if(!directory.open){if(checkingListedSelection==='manual')confirmListedSelection(true);retireDirectoryRead();clearLinkTarget();return;}
   disableUnconfirmedRoomCards();
   void refreshDirectory('open');
  });
  reload.onclick=()=>void refreshDirectory('button');
  if(accessButton)accessButton.onclick=()=>{if(gateBlocked&&!accessButton.hidden&&!session&&!joiningRoom)location.reload();};
+ function resumeListedSelection(){
+  if(!directory.open&&hasListedSelection()&&checkingListedSelection&&navigator.onLine!==false)
+   void refreshDirectory('selection');
+ }
  addEventListener('offline',pauseDirectoryForNetwork);
  addEventListener('online',()=>{
   if(!pausedForNetwork)return;
   if(checkingListedSelection==='offline')confirmListedSelection(true);
-  requestRoomDirectoryRefresh();
+  if(directory.open)requestRoomDirectoryRefresh();
+  else resumeListedSelection();
  });
  setInterval(()=>void refreshDirectory(),8000);
  function parkDirectory(){
@@ -2605,7 +2804,10 @@ if(form.elements.roomAccess&&form.elements.roomPassword){
  function resumeDirectory(){
   if(!directoryParked||directoryPageCached||document.hidden)return;
   directoryParked=false;
-  if(!session&&!gateBlocked&&directory.open)void refreshDirectory('open');
+  if(!session&&!gateBlocked){
+   if(directory.open)void refreshDirectory('open');
+   else resumeListedSelection();
+  }
  }
  document.addEventListener('visibilitychange',()=>{if(document.hidden)parkDirectory();else resumeDirectory();});
  // Back/forward cache may restore the page without a matching visibility
@@ -2664,12 +2866,46 @@ async function connect(s){
   const my=controller;
   const current=()=>session===s&&controller===my;
   const watch=watchSnapshots(()=>my.abort());
+  // Idle rooms intentionally do not run the arena render loop. Give their
+  // controls a separate receipt-time guard without adding a frame loop.
+  let idleFeedTimer=null;
+  let idleFocus=null;
+  const idleFeedLimit=1500;
+  const idleRoom=r=>s.mode==='timed'&&!s.quick&&!s.training&&(r?.phase==='waiting'||r?.phase==='finished');
+  function stopIdleFeedCheck(){clearTimeout(idleFeedTimer);idleFeedTimer=null;}
+  function checkIdleFeed(){
+    idleFeedTimer=null;
+    const round=snapshot?.round;
+    if(!current()||!online||deviceControlsUnavailable()||!idleRoom(round))return;
+    const remaining=idleFeedLimit-(performance.now()-latestAt);
+    if(remaining>0){idleFeedTimer=setTimeout(checkIdleFeed,Math.ceil(remaining));return;}
+    // Waiting and finished snapshots can legitimately repeat the same
+    // tick. The next accepted room snapshot, not an online event, unlocks.
+    awaitingNetworkSnapshot=true;pendingFeedBaseline=null;
+    const focused=document.activeElement;
+    if(!document.hidden&&(focused===$('round-start')||focused===$('room-ready-toggle'))){
+      idleFocus={button:focused,number:round.number,phase:round.phase};
+      focusArena();
+    }
+    paintNetworkStatus();syncRoomActionButtons();paintWaitingRoster(round);
+    paintStartRosterNote(round);paintRoomReady(round);paintQueuedRoundNotice(round);
+  }
+  function restoreIdleFocus(r){
+    if(!idleFocus||deviceControlsUnavailable())return;
+    const {button,number,phase}=idleFocus;idleFocus=null;
+    if(r?.number===number&&r.phase===phase&&gameInputPageActive()&&document.activeElement===canvas&&
+       button.isConnected&&!button.hidden&&!button.disabled)
+      button.focus({preventScroll:true});
+  }
   const markAccepted=(restored,frame)=>{
     // A discarded portal frame is not proof of liveness and must not consume
     // the first valid frame's restored marker or reset the retry budget.
     const checkRoomButtons=restored||(awaitingNetworkSnapshot&&navigator.onLine!==false);
     watch.seen();online=true;retryCount=0;recoveringAt=null;markBrowserSnapshot(frame);
     if(checkRoomButtons){syncRoomActionButtons();paintLinkInterruption();}
+    if(idleRoom(frame.round)){
+      if(idleFeedTimer===null)idleFeedTimer=setTimeout(checkIdleFeed,idleFeedLimit);
+    }else if(idleFeedTimer!==null)stopIdleFeedCheck();
     if(restored){
       pose=null;state('В сети');
       // After a connection loss or page reload, do not overwrite the
@@ -2742,9 +2978,9 @@ async function connect(s){
           if(sample===false)continue;
           recordTrainingWire(obj,s);
           syncStartProblem(obj.round);
-          observeQuickWait();paintHud();audioFrame=obj;audioRestored||=restored;
+          observeQuickWait();paintHud();restoreIdleFocus(obj.round);audioFrame=obj;audioRestored||=restored;
           if(linkHint&&sample)linkAck={...sample,scope:linkScope(obj,s)};
-          if(restored)sendControl();
+          if(restored&&obj.players?.find(p=>p.id===s.id)?.alive===true)sendControl();
         }
       }
       if(audioFrame&&current()&&!my.signal.aborted){
@@ -2753,12 +2989,12 @@ async function connect(s){
       }
     }
   }catch{/* Failed or stalled request: try again while the session is retained. */}
-  finally{watch.stop();my.abort();}
+  finally{stopIdleFeedCheck();watch.stop();my.abort();}
   if(!current())return;
-  online=false;hideLiveGameCues();resetRoomReadiness();syncRoomActionButtons();clearRoomRefreshOffer();paintQueuedRoundNotice(snapshot?.round);paintWaitingRoster();paintStartRosterNote(null);paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson(true);paintWideChallenge(null);resetAudioFrame();resetLinkQuality();pauseQuickWait();clearGameInput();$('boost').disabled=true;queueArenaFrame();
+  online=false;closeLeaveConfirmation();hideLiveGameCues();resetRoomReadiness();syncRoomActionButtons();clearRoomRefreshOffer();paintQueuedRoundNotice(snapshot?.round);paintWaitingRoster();paintStartRosterNote(null);paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson(true);paintWideChallenge(null);resetAudioFrame();resetLinkQuality();pauseQuickWait();clearGameInput();$('boost').disabled=true;queueArenaFrame();
   if(!retainShownFinal('Переподключаюсь…')){
     paintRoundDeadline(null,false);
-    overlay('Связь прервалась. Переподключаюсь…');
+    if(!retainSpectatorView())overlay('Связь прервалась. Переподключаюсь…');
     paintLinkInterruption(snapshot?.round);state('Нет связи');
   }
   queue?.stop();queue=queueFor(s);
@@ -2814,7 +3050,7 @@ const roundRu=Object.freeze({
  finishTime:'Время вышло',
  finishEliminated:'Все змейки выбыли',
  noReward:'В этом режиме наград нет',
- guestReward:'Ты вошёл в этот матч гостем. Монеты за него не начислятся.',
+ guestReward:'Ты вошёл в этот матч гостем. Монеты за него не начислятся. Для будущих наград войди в аккаунт, затем заново зайди в комнату или создай новую.',
  profileReward:'Если за матч предусмотрена награда, её статус появится в профиле',
  trainingGoal:'Потренируй повороты и рывок. Наград за тренировку нет.',
  inviteLink:'Скопируй ссылку вручную и отправь её другу.',
@@ -2946,14 +3182,16 @@ function paintRoomReady(r){
     (r.lobby?.ready?.includes(session.id)===true)===readyProblem.ready))readyProblem=null;
  const ids=r.lobby?.ready??[],pressedText=String(ids.includes(session.id));
  if(readiness.getAttribute?.('aria-pressed')!==pressedText)readiness.setAttribute('aria-pressed',pressedText);
- const players=snapshot?.players??[];
- const names=players.filter(p=>ids.includes(p.id)).map(p=>p.nick);
- // The waiting roster already labels each player individually. Avoid an
- // extra block of repeated long nicknames above the controls on phones.
- const roster=$('waiting-roster'),showTotal=r.phase==='waiting'&&roster?.hidden===false&&names.length>2;
+ const players=(snapshot?.players??[]).filter(p=>!p.bot);
+ const readyPlayers=players.filter(p=>ids.includes(p.id));
+ // On results, keep the actionable next-round status short even with
+ // eight long names. The just-finished standings remain a separate list.
+ const roster=$('waiting-roster'),showTotal=roster?.hidden===false&&readyPlayers.length>2;
+ const total=readyPlayers.length+' из '+players.length;
  const text=readyProblem?'Не удалось подтвердить готовность. Попробуй ещё раз.':
-  pending?'Подтверждаю готовность…':showTotal?'Готовы: '+names.length+' из '+players.filter(p=>!p.bot).length:
-  names.length?'Готовы: '+names.join(', '):'Пока никто не отметил готовность.';
+  pending?'Подтверждаю готовность…':r.phase==='finished'?'К новому раунду готовы: '+total:
+  showTotal?'Готовы: '+total:readyPlayers.length?'Готовы: '+readyPlayers.map(p=>p.nick).join(', '):
+  'Пока никто не отметил готовность.';
  if(readyStatus.textContent!==text)readyStatus.textContent=text;
 }
 if(readiness)readiness.onclick=async()=>{
@@ -2978,20 +3216,41 @@ function defeatLabel(own,v2=false){
  return own.defeat==='wall'?'Столкновение со стеной':own.defeat==='snake'?'Столкновение со змеёй':'';
 }
 let spectateView=null;
+function paintSpectatorScore(score=null){
+ const node=$('spectator-score');
+ if(!node)return; // Older cached markup still shows the camera.
+ const text=Number.isSafeInteger(score)&&score>=0?
+  'Счёт змейки: '+score+(snapshot?.rules==='v2'?' оч.':' ед.'):'';
+ if(node.hidden!==!text)node.hidden=!text;
+ if(node.textContent!==text)node.textContent=text;
+}
 function paintSpectator(target){
  const reason=defeatLabel(snapshot?.players.find(p=>p.id===session?.id),snapshot?.rules==='v2');
- const other=target&&online&&!deviceControlsUnavailable()&&motion.nextSpectator?.(snapshot?.players,target.id);
+ const other=target&&motion.nextSpectator?.(snapshot?.players,target.id);
+ const pending=!online||deviceControlsUnavailable();
+ paintSpectatorScore(pending?null:target?.score);
  overlay(reason?reason+' · смотри до финала':roundRu.spectate,false,'',[],'','',false,false,false,
-  {nick:target?.nick,canSwitch:Boolean(other)});
+  {nick:target?.nick,canSwitch:Boolean(other),pending});
 }
-$('spectator-next')?.addEventListener?.('click',()=>{
- const watch=spectateView,r=snapshot?.round;
+function retainSpectatorView(){
+ const r=snapshot?.round,watch=spectateView;
+ if(!session||watch?.seat!==session||r?.phase!=='active'||r.number!==watch.round||
+    snapshot.players.find(p=>p.id===session.id)?.alive!==false)return false;
+ paintSpectator(snapshot.players.find(p=>p.id===watch.id));
+ return true;
+}
+function cycleSpectatorView(previous=false){
+ const r=snapshot?.round,watch=spectateView;
  if(!session||!watch||watch.seat!==session||!online||!gameInputPageActive()||r?.phase!=='active'||
     r.number!==watch.round||snapshot.players.find(p=>p.id===session.id)?.alive!==false||
-    $('spectator-next').hidden)return;
- const target=motion.nextSpectator?.(snapshot.players,watch.id);
- if(target){watch.id=target.id;paintSpectator(target);}
-});
+    $('spectator-next').hidden)return false;
+ const target=(previous?motion.previousSpectator:motion.nextSpectator)?.(snapshot.players,watch.id);
+ if(!target)return false;
+ watch.id=target.id;paintSpectator(target);
+ return true;
+}
+$('spectator-next')?.addEventListener?.('click',()=>cycleSpectatorView());
+$('spectator-prev')?.addEventListener?.('click',()=>cycleSpectatorView(true));
 function paintRoundClock(r,secs=Math.max(0,Math.ceil(r?.leftMs/1000))){
  const bar=$('round-bar');if(bar.hidden!==!r)bar.hidden=!r;
  const running=r?.phase==='active'||r?.phase==='countdown';
@@ -3082,7 +3341,7 @@ function paintRound(r,own){
  const queued=paintQueuedRoundNotice(r);
  const queuedHost=queued&&r?.phase==='finished'&&r.host===session?.id;
  const waitingForHost=r?.phase==='finished'&&r.host!==session?.id&&r.lobby?.hostDisconnected===true;
- if(queued||!online||r?.phase!=='active'||own.alive)spectateView=null;
+ if(queued||r?.phase!=='active'||own.alive)spectateView=null;
  const secs=Math.max(0,Math.ceil(r?.leftMs/1000));
  const missing=paintRoundClock(r,secs);
  if(!r)return false;
@@ -3091,8 +3350,13 @@ function paintRound(r,own){
  if(blocked&&boosting)clearGameInput();
  const track=r.number+':'+r.phase;
  if(track!==paintedRound){
+  const enteringRound=!queued&&online&&!document.hidden&&own.alive&&
+    (r.phase==='countdown'||r.phase==='active')&&/:(waiting|finished)$/.test(paintedRound??'');
   paintedRound=track;
-  if(r.phase==='active'){pose=null;angle=authoritativeAim(own,angle);sendControl();}
+  // Leaving the waiting/results screen should not carry a scrolled mobile
+  // position into live play. Do this once, not on subsequent game frames.
+  if(enteringRound)revealCompactArenaTop();
+  if(r.phase==='active'){pose=null;if(own.alive){angle=authoritativeAim(own,angle);sendControl();}}
   else {pose=null;clearGameInput();}
  }
  if(!online)return true;
@@ -3142,7 +3406,7 @@ function paintRound(r,own){
   overlay(title,false,session.quick?roundRu.rematchQuick:launch?(repeatChallenge?'Повторить задание':repeatLesson?'Повторить урок':roundRu.rematch):'',r.ranking,context,note,rewardProfile,false,guestOffer,null,replay);
   if(r.ranking.length){
    shownFinal={seat:session,number:r.number,title,ranking:r.ranking,context,note,rewardProfile,guestOffer,replay};
-   syncFinalAnnouncement(r,title,context,note);
+   syncFinalAnnouncement(r,title,context,note,ownFinalScore(player,r.ranking,snapshot?.rules==='v2'));
   }else syncFinalAnnouncement(null);
  } else if(own.alive)overlay();
  else if(r.phase==='active'){
@@ -3155,7 +3419,7 @@ function paintRound(r,own){
  }else overlay(roundRu.eliminated);
  return true;
 }
-function syncFinalAnnouncement(r,title,context,note){
+function syncFinalAnnouncement(r,title,context,note,personalScore){
  if(!roundAnnouncement)return; // A current script can still serve an old document.
  if(!r){
   if(roundAnnouncement.textContent)roundAnnouncement.textContent='';
@@ -3169,7 +3433,7 @@ function syncFinalAnnouncement(r,title,context,note){
  // on screen. The ordinary visible results stay usable in that mix.
  if(getComputedStyle(roundAnnouncement).getPropertyValue('--snake-round-clip').trim()!=='1')return;
  announcedFinal={seat:session,number:r.number};
- roundAnnouncement.textContent=[roundRu.finalCue,title,context,note].filter(Boolean).join('. ').replace(/\.{2,}/g,'.');
+ roundAnnouncement.textContent=[roundRu.finalCue,title,personalScore,context,note].filter(Boolean).join('. ').replace(/\.{2,}/g,'.');
 }
 function finalScoreMargin(r){
  if(session?.mode!=='timed'||r.phase!=='finished'||!['time','eliminated'].includes(r.cause)||
@@ -3272,6 +3536,11 @@ let parkedScoreCue=null;
 function hideLiveGameCues(){
  hideGameplayFeed();
  paintRoundLiveSummary();
+ const boostNote=$('boost-effect-note');
+ if(boostNote&&!boostNote.hidden){
+  boostNote.hidden=true;boostNote.textContent='';
+  $('boost').textContent='Рывок';
+ }
  const cue=$('scores')?.querySelector?.('.score-chase');
  if(cue){cue.hidden=true;parkedScoreCue=cue;}
 }
@@ -3291,7 +3560,14 @@ function updateScoreboardContent(node,players,seatId,active,chase,queued,v2=fals
 function paintGameplayBoost(player,blocked){
  const ctrl=$('boost'),v2=snapshot?.rules==='v2';
  const noMass=v2&&!blocked&&!gameplayBoost(snapshot,player,true);
- const disabled=blocked||noMass,label=noMass?'Нужна масса':'Рывок';
+ const autoSpeed=v2&&!blocked&&gameInputPageActive()&&Number.isSafeInteger(player?.speedMs)&&player.speedMs>0;
+ const disabled=blocked||noMass,label=autoSpeed?'Скорость ⚡':noMass?'Нужна масса':'Рывок';
+ const hint=autoSpeed?'Бонус ускоряет сам, рывок не нужен.':noMass&&gameInputPageActive()?'Собери еду, чтобы снова использовать рывок.':'';
+ const cue=$('boost-effect-note');
+ if(cue){
+  if(cue.textContent!==hint)cue.textContent=hint;
+  if(cue.hidden!==!hint)cue.hidden=!hint;
+ }
  // Disabling a focused native button drops keyboard focus in some
  // engines. Keep a live player on the arena, never steal another focus.
  if(noMass&&!ctrl.disabled&&!document.hidden&&document.activeElement===ctrl)
@@ -3409,8 +3685,8 @@ function drawOwn(p,now,dt,connected){
   }
   pose=null;return p;
 }
-function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTarget=null,watching=false,endlessBonuses=null,focusLabel=null,arena='night',boostHead=null,quietBoost=false){
-  if((!view.portrait&&!wide&&!endlessBonuses)||!show||!focus){minimapAnchor=0;return;}
+function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTarget=null,watching=false,endlessBonuses=null,focusLabel=null,arena='night',boostHead=null,quietBoost=false,always=false){
+  if((!always&&!view.portrait&&!wide&&!endlessBonuses)||!show||!focus){minimapAnchor=0;return;}
   const wideDesktop=wide&&!view.portrait;
   const w=wideDesktop?144:96,h=wideDesktop?w*worldH/worldW:64,inset=wideDesktop?14:11;
   const right=viewport.width-w-inset,left=inset,y=inset,bottom=y+h+(wide?20:0);
@@ -3495,7 +3771,7 @@ function minimap(view,focus,wide,show,gates=null,magnet=null,shield=null,guideTa
   ctx.fillStyle=watching?'#a4f5ff':'#e7ffd1';ctx.beginPath();ctx.arc(px,py,2.4,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle='#101b28';ctx.lineWidth=1.3;ctx.stroke();
 }
-function canDrawArena(){return Boolean(session&&!document.hidden&&!quickPageParked&&gridLayer);}
+function canDrawArena(){return Boolean(ctx&&viewport&&session&&!document.hidden&&!quickPageParked&&gridLayer!==null);}
 function queueArenaFrame(){
  if(arenaFrame===null&&canDrawArena())arenaFrame=requestAnimationFrame(render);
 }
@@ -3516,6 +3792,22 @@ function drawSnakeFront(head,label,quiet){
   if(badge)return badge;
   ctx.strokeStyle='#1f2c42';ctx.lineJoin='round';ctx.lineWidth=3.5;ctx.strokeText(label,head.x,head.y-19,120);
   ctx.fillStyle='#fffdf0';ctx.fillText(label,head.x,head.y-19,120);
+}
+// Static canvases are one pixel per world unit. Keep a sampling gutter
+// beyond the visible view, so moving a fractional camera cannot reveal seams.
+function arenaLayerWindow(view,width,height){
+ const pad=4;
+ const x=Math.max(0,Math.floor(view.x)-pad),y=Math.max(0,Math.floor(view.y)-pad);
+ const right=Math.min(width,Math.ceil(view.x+view.width)+pad);
+ const bottom=Math.min(height,Math.ceil(view.y+view.height)+pad);
+ const w=right-x,h=bottom-y;
+ return w>0&&h>0&&w*h<width*height*.9?{x,y,w,h}:null;
+}
+function drawArenaLayer(ctx,layer,width,height,crop){
+ if(crop&&layer.width===width&&layer.height===height){
+  const {x,y,w,h}=crop;
+  ctx.drawImage(layer,x,y,w,h,x,y,w,h);
+ }else ctx.drawImage(layer,0,0,width,height);
 }
 function render(now){
   arenaFrame=null;
@@ -3554,10 +3846,25 @@ function render(now){
     snapshot?.rules==='v2'?motion.gameplayZoom?.((watchedId?snapshot.players.find(p=>p.id===watchedId):own)?.body?.length??12):null);
   const sx=canvas.width/view.width,sy=canvas.height/view.height;
   ctx.setTransform(sx,0,0,sy,-view.x*sx,-view.y*sy);
-  ctx.drawImage(gridLayer,0,0,worldW,worldH);
+  const crop=arenaLayerWindow(view,worldW,worldH);
+  if(gridLayer)drawArenaLayer(ctx,gridLayer,worldW,worldH,crop);
+  else{
+    // Main canvas is still playable: use a plain floor and clear wall cue.
+    const ice=(snapshot?.arena??session.arena)==='ice';
+    ctx.fillStyle=ice?'#334c75':'#234f4c';
+    ctx.fillRect(0,0,worldW,worldH);
+    ctx.strokeStyle=ice?'#a9eaff':'#75eac8';ctx.lineWidth=4;
+    ctx.strokeRect(4,4,worldW-8,worldH-8);
+  }
   if(snapshot){
-    if(foodDeferred)syncFoodLayer(snapshot);
-    if(foodAt!==null)ctx.drawImage(foodLayer.c,0,0,worldW,worldH);
+    if(foodLayer){
+      if(foodDeferred)syncFoodLayer(snapshot);
+      if(foodAt!==null)drawArenaLayer(ctx,foodLayer.c,worldW,worldH,crop);
+    }else{
+      const foodTints=snapshotFoodTints(snapshot);
+      drawFood(ctx,snapshot.food,worldW,worldH,foodTints,false);
+      foodAt={food:snapshot.food,tints:foodTints};
+    }
     const quiet=quietEffects;
     const showBoost=connected&&(!snapshot.round||snapshot.round.phase==='active');
     const arena=snapshot.arena??session.arena;
@@ -3649,7 +3956,10 @@ function render(now){
     const watching=front?.watched===true;
     const endlessBonuses=canShowEndlessMap(snapshot,own,connected)?
       (Array.isArray(snapshot.bonuses)?snapshot.bonuses:[]):null;
-    minimap(view,watching?front:ownDraw,wide,watching||own?.alive===true,gates,magnet,shield,wideChallengeTarget,watching,endlessBonuses,focusLabel,arena,front,quiet);
+    if(preferences.minimap!=='off')
+      minimap(view,watching?front:ownDraw,wide,watching||own?.alive===true,gates,magnet,shield,wideChallengeTarget,
+        watching,endlessBonuses,focusLabel,arena,front,quiet,preferences.minimap==='always');
+    else minimapAnchor=0;
   }
 }
 // Keep keyboard scrolling inside a clipped score list, not the page.
@@ -3659,9 +3969,22 @@ function scrollScoreList(e){
  const page=Math.max(24,list.clientHeight-12);
  const next={Home:()=>0,End:()=>limit,ArrowUp:()=>list.scrollTop-24,ArrowDown:()=>list.scrollTop+24,
   PageUp:()=>list.scrollTop-page,PageDown:()=>list.scrollTop+page};
- if(!Object.hasOwn(next,e.key))return;
+ if(!Object.prototype.hasOwnProperty.call(next,e.key))return;
  e.preventDefault();list.scrollTop=Math.max(0,Math.min(limit,next[e.key]()));
 }
+$('result-own-row')?.addEventListener('click',()=>{
+ const button=$('result-own-row'),list=$('round-results'),shown=shownFinal,r=snapshot?.round;
+ if(document.hidden||button.hidden||list.hidden||$('overlay').hidden||
+    !session||shown?.seat!==session||r?.phase!=='finished'||r.number!==shown.number)return;
+ const row=list.querySelector('.result-own');
+ if(!row)return;
+ // Scroll the result list only; do not jump the whole arena on phones.
+ const outer=list.getBoundingClientRect(),inner=row.getBoundingClientRect();
+ const top=outer.top+list.clientTop,bottom=top+list.clientHeight;
+ if(inner.top<top)list.scrollTop+=inner.top-top;
+ else if(inner.bottom>bottom)list.scrollTop+=inner.bottom-bottom;
+ row.focus({preventScroll:true});
+});
 for(const id of ['scores','round-results'])$(id)?.addEventListener?.('keydown',scrollScoreList);
 const directions={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,KeyA:1,KeyD:2,KeyW:4,KeyS:8};
 function keyAim(){
@@ -3672,6 +3995,13 @@ function keyAim(){
  if(x||y)setAngle(Math.atan2(y,x));
 }
 const gameKeyTarget=target=>target===canvas||target===document.body||target===boostControl;
+function spectatorArrow(e){
+ if(e.target!==e.currentTarget||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+    !['ArrowLeft','ArrowRight'].includes(e.code))return;
+ if(!e.repeat&&cycleSpectatorView(e.code==='ArrowLeft'))e.preventDefault();
+}
+for(const element of [canvas,$('spectator-prev'),$('spectator-next')])element?.addEventListener?.('keydown',spectatorArrow);
+
 addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||!online||!session||!roundPlaying()||
   !gameInputPageActive()||!gameKeyTarget(e.target)||snapshot?.players.find(p=>p.id===session.id)?.alive!==true)return;
@@ -3687,7 +4017,7 @@ addEventListener('keydown',e=>{
   // Space and the focused button's Enter are independent holds, like
   // a keyboard hold plus a touch. Releasing one must not drop the other.
   if(!e.repeat&&!boostKeys.has(e.code)){boostKeys.add(e.code);syncBoostInput(e.isTrusted===true);}
- }else if(Object.hasOwn(directions,e.code)){
+ }else if(Object.prototype.hasOwnProperty.call(directions,e.code)){
   e.preventDefault();
   if(!e.repeat){keys.add(e.code);steeringSource='keyboard';hideTouchAim();keyAim();}
  }
@@ -3723,7 +4053,7 @@ function aim(e){
  paintTouchAim(e,rect);
  const head=pose||own,point=cameraPoint(view,rect,e.clientX,e.clientY);
  const dx=point.x-head.x,dy=point.y-head.y;
- if(Math.hypot(dx,dy)>9){steeringSource='pointer';setAngle(Math.atan2(dy,dx));}
+ if(Math.hypot(dx,dy)>9){steeringSource=e.pointerType||'pointer';setAngle(Math.atan2(dy,dx));}
 }
 // Keep independent touch contacts for steering and boost, but do not
 // capture right/middle mouse clicks or a pen's barrel button as gameplay.
@@ -3768,13 +4098,20 @@ function releaseBoostPointer(e,explicit=false){
  if(!authored)lesson?.interrupt();
  syncBoostInput(authored);
 }
+function retireRotationAim(){
+ rotationEpoch++;
+ if(!positionalControl(steeringSource))return;
+ angle=queue?.lastAim()??authoritativeAim(snapshot?.players.find(p=>p.id===session?.id),0);
+ steeringSource=null;
+}
 function cancelRotationTouches(){
- // A rotated viewport invalidates touch coordinates, even if the device
- // did not send pointercancel. Independent keyboard and mouse holds stay.
- if(trackedPointer!==null&&trackedPointerType==='touch'){
+ // Retire screen-space intent even if the browser delivered pointercancel
+ // before the orientation event. Keyboard and mouse holds stay independent.
+ retireRotationAim();
+ if(trackedPointer!==null&&positionalControl(trackedPointerType)){
   const id=trackedPointer;trackedPointer=null;hideTouchAim();releaseGameCapture(canvas,id);
  }
- if(boostPointer!==null&&boostPointerType==='touch')releaseBoostPointer({pointerId:boostPointer},true);
+ if(boostPointer!==null&&positionalControl(boostPointerType))releaseBoostPointer({pointerId:boostPointer},true);
 }
 boostControl.addEventListener('pointermove',e=>{if(primaryReleased(e))releaseBoostPointer(e,true);});
 for(const type of ['pointerup','pointercancel','lostpointercapture'])boostControl.addEventListener(type,e=>releaseBoostPointer(e));
@@ -3787,8 +4124,10 @@ function waitForPlayableFrame(now,threshold,recordLiveGap=false){
   if(recordLiveGap)recordTrainingFeedGap();
   pendingFeedBaseline=playableFeedBaseline(snapshot);awaitingNetworkSnapshot=true;
   resetLinkQuality();resetGameResponse();parkSnapshotMusic();
+  closeLeaveConfirmation();
   pose=null;clearGameInput();hideLiveGameCues();paintNetworkStatus();paintLinkInterruption(round);
   if(round?.phase==='countdown')overlay(roundRu.countdownOffline);
+  else retainSpectatorView();
   paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();parkTrainingLesson(true);paintWideChallenge(null);
   syncRoomActionButtons();boostControl.disabled=true;
  }
@@ -3797,8 +4136,9 @@ function resumeArenaView(){
  waitForPlayableFrame(performance.now(),foregroundFreshnessMs);
  queueArenaFrame();
 }
-document.addEventListener('visibilitychange',()=>{resetLinkQuality();resetFps();if(document.hidden){resetGameResponse();parkArenaFrames();hideLiveGameCues();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();clearGameInput();}else resumeArenaView();});
+document.addEventListener('visibilitychange',()=>{resetLinkQuality();resetFps();if(document.hidden){cancelQuickContinuation();closeLeaveConfirmation();resetGameResponse();parkArenaFrames();hideLiveGameCues();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();clearGameInput();}else resumeArenaView();});
 addEventListener('offline',()=>{
+ cancelQuickContinuation();closeLeaveConfirmation();
  noteBrowserOffline();hideLiveGameCues();parkSnapshotMusic();resetFrameTiming();paintTrainingPowers();parkTrainingLesson(true);if(snapshot?.rules==='v2')paintGameplayPowers();paintWideChallenge(null);resetRoomReadiness();paintStartRosterNote(null);
  if(session)syncRoomActionButtons();
  if(session&&snapshot?.round){
@@ -3815,50 +4155,67 @@ addEventListener('offline',()=>{
  if(session){boostControl.disabled=true;queueArenaFrame();}
 });
 addEventListener('online',paintNetworkStatus);
-addEventListener('pagehide',()=>{quickPageParked=true;resetGameResponse();resetFrameTiming();parkArenaFrames();hideLiveGameCues();clearGameInput();resetInviteFallback();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();});
+addEventListener('pagehide',()=>{quickPageParked=true;cancelQuickContinuation();closeLeaveConfirmation();resetGameResponse();resetFrameTiming();parkArenaFrames();hideLiveGameCues();clearGameInput();resetInviteFallback();paintTrainingPowers();if(snapshot?.rules==='v2')paintGameplayPowers();clearPortalVisual();parkTrainingLesson();paintWideChallenge(null);pauseQuickWait();});
 addEventListener('pageshow',()=>{quickPageParked=false;resumeArenaView();});
-async function openTrainingFromQuick(){
+async function openTrainingFromQuick(){return exitSoloQuickFor('training');}
+function paintQuickExitStatus(message){
+ if(quickExitStatus)quickExitStatus.textContent=message;
+}
+async function exitSoloQuickFor(destination){
+ const training=destination==='training',button=training?quickTraining:quickRooms;
  const seat=session,leave=$('leave');
- if(!quickTraining||quickTraining.hidden||!quickWait||quickWait.seat!==seat||
+ if(!button||button.hidden||!quickWait||quickWait.seat!==seat||
     !quickWaitingAlone()||quickTrainingFlight||leave.disabled||
-    elapsedQuickWait(quickWait)<quickWaitOfferMs)return;
- let release,openTraining=false;
- const flight={seat,settled:new Promise(resolve=>{release=resolve;})};
- quickTrainingFlight=flight;quickTraining.disabled=leave.disabled=true;
+    (training&&elapsedQuickWait(quickWait,latestAt)<quickWaitOfferMs))return;
+ let release,openDestination=false;
+ const flight={seat,followUp:true,settled:new Promise(resolve=>{release=resolve;})};
+ quickTrainingFlight=flight;leave.disabled=true;
+ for(const option of [quickTraining,quickRooms])option?.setAttribute?.('aria-disabled','true');
+ paintQuickExitStatus('Жду подтверждения отмены поиска…');
+ const unconfirmed=training?'Переход не подтверждён. Тренировка не запущена.':
+  'Выход из поиска не подтверждён. Список комнат не открыт.';
  try{
-  // Do not fall back to general /leave on old servers, a paired seat, or
-  // transport ambiguity. Only an explicit atomic waiting-cancel ack admits training.
+  // Do not fall back to general /leave or replay an ambiguous cancellation.
   const response=await fetch(endpoint(seat,'leave-waiting'),{method:'POST',headers:auth(seat),
    signal:requestTimeoutSignal(2500),redirect:'error'});
   const data=await response.json().catch(()=>null);
   if(quickTrainingFlight!==flight||session!==seat)return;
   if(!response.ok||response.status!==200||data?.ok!==true||data?.trainingReady!==true){
-   state(response.status===409&&data?.error==='quick_already_matched'?
-    'Соперник уже найден. Быстрый матч продолжается.':'Переход не подтверждён. Тренировка не запущена.');
-   return;
+   const message=response.status===409&&data?.error==='quick_already_matched'?
+    'Соперник уже найден. Быстрый матч продолжается.':unconfirmed;
+   state(message);paintQuickExitStatus(message);return;
   }
-  if(document.hidden||quickPageParked){
-   returnToLobby('Поиск отменён. Тренировку можно открыть из меню.');
+  if(!canFollowQuickExit(flight)){
+   returnToLobby(training?'Поиск отменён. Тренировку можно открыть из меню.':'Поиск отменён. Комнаты можно открыть из меню.');
    return;
   }
   returnToLobby();
-  openTraining=true;
+  openDestination=true;
  }catch{
-  if(session===seat)state('Переход не подтверждён. Тренировка не запущена.');
+  if(session===seat){state(unconfirmed);paintQuickExitStatus(unconfirmed);}
  }finally{
-  if(quickTrainingFlight===flight){quickTrainingFlight=null;quickTraining.disabled=leave.disabled=false;}
+  if(quickTrainingFlight===flight){
+   quickTrainingFlight=null;leave.disabled=false;
+   for(const option of [quickTraining,quickRooms])option?.removeAttribute?.('aria-disabled');
+  }
   release();
  }
- if(openTraining)await joinRoom('training',false,false,null,seat.arena);
+ if(!openDestination)return;
+ if(training)await joinRoom('training',false,false,null,seat.arena);
+ else if(!session&&!document.hidden&&!quickPageParked){
+  const directory=$('room-directory');
+  if(directory){directory.open=true;directory.querySelector('summary')?.focus();}
+ }
 }
 quickTraining?.addEventListener('click',()=>{void openTrainingFromQuick();});
+quickRooms?.addEventListener('click',()=>{void exitSoloQuickFor('rooms');});
 async function requeueFinishedQuick(seat){
  const leave=$('leave');
  if(!seat?.quick||session!==seat||!online||snapshot?.round?.phase!=='finished'||
-    quickTrainingFlight||quickRematchFlight||leave.disabled||document.hidden||quickPageParked)return;
+    quickTrainingFlight||quickRematchFlight||leave.disabled||!gameInputPageActive())return;
  const note='Выход из прошлого матча не подтверждён. Новый поиск не начат.';
  let release,start=false;
- const flight={seat,settled:new Promise(resolve=>{release=resolve;})};
+ const flight={seat,followUp:true,settled:new Promise(resolve=>{release=resolve;})};
  quickRematchFlight=flight;leave.disabled=true;
  try{
   const response=await fetch(endpoint(seat,'leave'),{method:'POST',headers:auth(seat),
@@ -3872,7 +4229,7 @@ async function requeueFinishedQuick(seat){
   if(response.status!==200||data?.ok!==true){
     state(note);return;
   }
-  start=!document.hidden&&!quickPageParked;
+  start=canFollowQuickExit(flight);
   returnToLobby(start?'':'Предыдущий матч закрыт. Новый поиск можно начать из меню.');
  }catch{
   if(session===seat)state(note);
@@ -4028,7 +4385,7 @@ $('respawn').onclick=async()=>{
   }else{
    if(data?.ok!==true)throw Error('unconfirmed_respawn');
    if(roomActionsConnected()&&respawnNotices.has($('status').textContent))state('В сети');
-   if(!flight.confirmed){pose=null;angle=0;clearGameInput();sendControl();}
+   if(!flight.confirmed){pose=null;clearGameInput();angle=0;sendControl();}
   }
  }catch{
   if(ownsRoomAction(flight)&&roomActionsConnected()&&!flight.confirmed){
@@ -4036,40 +4393,41 @@ $('respawn').onclick=async()=>{
    }
  }finally{endRoomAction(flight);}
 };
-async function exitRoom(){
+function exitRoom(){
  const exiting=session;
  if(!exiting)return;
- if(!exiting.quick&&(exiting.mode==='timed'||exiting.listedRoom===true)){
-   // An explicit exit releases a waiting/finished seat; in active play
-   // the server treats it as an ordinary disconnect. Don't stay on the
-   // old stream while the leave response travels back.
-   void fetch(endpoint(exiting,'leave'),{method:'POST',headers:auth(exiting),
-    signal:requestTimeoutSignal(2500),redirect:'error'}).catch(()=>{});
-   returnToLobby();
-   return;
+ if(!exiting.quick&&exiting.mode!=='timed'&&exiting.listedRoom!==true){returnToLobby();return;}
+ // Explicit exit is independent of the receipt. The two Quick shortcuts
+ // and rematch still wait for the receipt before starting another action.
+ const cancelSearch=exiting.quick&&snapshot?.round?.phase==='waiting';
+ if(navigator.onLine===false){
+  returnToLobby(cancelSearch?'Ты вернулся в меню. Нет связи: запрос на отмену поиска не отправлен.':
+   'Ты вернулся в меню. Нет связи: запрос на выход не отправлен.');
+  return;
  }
- if(exiting.quick)try{
-   const r=await fetch(endpoint(exiting,'leave'),{method:'POST',headers:auth(exiting),
-    signal:requestTimeoutSignal(2500),redirect:'error'});
-   if(session!==exiting)return;
-   if(r.ok){
-    if((await r.json())?.ok!==true)throw Error('leave_unconfirmed');
-   }else if(![401,404].includes(r.status))throw Error('leave_failed');
- }catch{
-   // Leave the local arena as requested without claiming the server
-   // received a cancellation, and never replay the write.
-   if(session===exiting)returnToLobby(snapshot?.round?.phase==='waiting'?
-    'Сервер не подтвердил отмену поиска. Ты вернулся в меню.':
-    'Сервер не подтвердил выход. Ты вернулся в меню.');
-   return;
- }
- if(session===exiting)returnToLobby();
+ const release=fetch(endpoint(exiting,'leave'),{method:'POST',headers:auth(exiting),
+  signal:requestTimeoutSignal(2500),redirect:'error'});
+ returnToLobby();
+ const revision=lobbyMessageRevision;
+ void (async()=>{
+  try{
+   const reply=await release;
+   if(!reply.ok||(await reply.json())?.ok!==true)throw Error('leave_unconfirmed');
+  }catch{
+   // Don't report an old room's acknowledgement in a new visit or
+   // repeat a write that might already have reached the server.
+   if(!session&&!joiningRoom&&lobbyMessageRevision===revision&&!$('lobby').hidden)
+    lobbyMessage(cancelSearch?'Сервер не подтвердил отмену поиска. Ты вернулся в меню.':
+     'Сервер не подтвердил выход из комнаты. Ты вернулся в меню.');
+  }
+ })();
 }
 const leaveConfirmation=$('leave-confirm'),leaveButton=$('leave');
 let leavePrompt=null;
 const roundLocksExit=r=>r?.phase==='countdown'||r?.phase==='active';
 function leavePromptMatches(r){
- return Boolean(leavePrompt&&leavePrompt.seat===session&&
+ return Boolean(leavePrompt&&!document.hidden&&!quickPageParked&&leavePrompt.seat===session&&
+  leavePrompt.offline===(navigator.onLine===false)&&leavePrompt.awaiting===awaitingNetworkSnapshot&&
   roundLocksExit(r)&&r.number===leavePrompt.number);
 }
 function syncLeaveConfirmation(r){
@@ -4085,14 +4443,24 @@ async function requestRoomExit(){
  try{await exitRoom();}finally{leaveButton.disabled=false;}
 }
 leaveButton.onclick=()=>{
- if(!session||leaveButton.disabled||quickTrainingFlight||leaveConfirmation?.open)return;
+ if(!session||document.hidden||quickPageParked||leaveButton.disabled||quickTrainingFlight||leaveConfirmation?.open)return;
  // A live Quick round is still a match; the waiting queue can be
  // canceled immediately and training keeps its one-step exit.
  const needsChoice=session.mode==='timed'&&!session.training&&
   roundLocksExit(snapshot?.round)&&snapshot.players.some(p=>p.id===session.id&&p.alive===true);
- if(needsChoice&&typeof leaveConfirmation?.showModal==='function'){
-  leavePrompt={seat:session,number:snapshot.round.number};
-  try{leaveConfirmation.showModal();return;}catch{leavePrompt=null;return;}
+ if(needsChoice){
+  leavePrompt={seat:session,number:snapshot.round.number,offline:navigator.onLine===false,awaiting:awaitingNetworkSnapshot};
+  if(typeof leaveConfirmation?.showModal==='function'){
+   try{leaveConfirmation.showModal();return;}catch{if(leaveConfirmation.open)return;}
+  }
+  // Old browsers or embedded pages may not support modal dialogs.
+  // Never turn a failed confirmation UI into an immediate departure.
+  let accepted=false;
+  try{accepted=globalThis.confirm?.('Выйти из раунда? Матч продолжится без тебя.')===true;}catch{/* Stay in the match. */}
+  const same=leavePromptMatches(snapshot?.round);
+  closeLeaveConfirmation();
+  if(!same)return;
+  if(!accepted){focusArena();return;}
  }
  return requestRoomExit();
 };
@@ -4115,7 +4483,7 @@ $('leave-accept')?.addEventListener('click',()=>{
 const shareButton=$('share'),inviteFallback=$('invite-fallback'),inviteLink=$('invite-link'),dismissInvite=$('dismiss-invite');
 const inviteStatus=$('invite-status'),nativeShareButton=$('native-share');
 const shareLabel=shareButton.textContent;
-let inviteAttempt=0,inviteFeedbackTimer,nativeInvitePending=0,inviteLinkTrigger=null;
+let inviteAttempt=0,inviteClipboardEpoch=0,inviteFeedbackTimer,nativeInvitePending=0,inviteLinkTrigger=null;
 function clearInviteFeedback(){
  clearTimeout(inviteFeedbackTimer);
  if(inviteStatus){inviteStatus.textContent='';shareButton.textContent=shareLabel;}
@@ -4156,7 +4524,7 @@ shareButton.onclick=async()=>{
  const s=session;
  if(!s||s.quick||s.wideTraining)return;
  clearInviteFeedback();
- const attempt=++inviteAttempt,priorFocus=document.activeElement,url=inviteUrl(s.room);
+ const attempt=++inviteAttempt,copyEpoch=inviteClipboardEpoch,priorFocus=document.activeElement,url=inviteUrl(s.room);
  let deadline;
  const copied=await (async()=>{
   try{
@@ -4167,7 +4535,7 @@ shareButton.onclick=async()=>{
   }catch{return false;}
   finally{clearTimeout(deadline);}
  })();
- if(!currentInvite(s,attempt))return;
+ if(copyEpoch!==inviteClipboardEpoch||!currentInvite(s,attempt))return;
  if(copied){
   // A retry can succeed after showing the manual link. Close only that
   // fallback, without resetting a native share still awaiting the browser.
@@ -4201,3 +4569,13 @@ $('lobby-resume-retry')?.addEventListener('click',e=>{
   if(!e.currentTarget.hidden&&!joiningRoom&&!session)void recoverAfterReload(true);
 });
 void recoverAfterReload();
+
+function retireClipboardFeedback(){
+ // An already requested OS write cannot be undone. Only retire the
+ // feedback/selection, and never retry or touch a native share handoff.
+ frameReportRevision++;inviteClipboardEpoch++;
+ if(frameReportFeedback)frameReportFeedback.textContent='';
+ clearInviteFeedback();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)retireClipboardFeedback();});
+addEventListener('pagehide',retireClipboardFeedback);

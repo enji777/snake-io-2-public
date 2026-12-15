@@ -24,7 +24,7 @@ function hud(quick=false){
   pose:null,roundAnnouncement:$('round-announcement'),announcedFinal:null,announcedDeadline:null,getComputedStyle:()=>({getPropertyValue:()=> '1'}),trackedPointer:null,boosting:false,angle:0,sendControl(){},clearGameInput(){}};
  const api=runInNewContext(
   fragment('function setRoomActionCue(', 'function resetRoomActions(')+
-  fragment('function overlay(', 'function state(')+
+  fragment('let spectatorFinalFocus=', 'function state(')+
   fragment('const roundRu=', 'function drawOwn(')+'\n({paintHud,paintRound})',scope);
  return {$,scope,...api};
 }

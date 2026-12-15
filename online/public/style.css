@@ -172,12 +172,14 @@ input,select{min-width:0;background:#0d1d21;color:#eff8f5}
 #frame-report-panel:not([hidden]){display:grid;gap:6px;min-width:0}
 #frame-report{width:100%;min-width:0;resize:vertical;padding:6px 8px;color:#e5f7ea;background:#122834;border:1px solid #6d8d94;border-radius:6px;font:.79rem ui-monospace,monospace}
 .frame-report-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-#frame-report-copy,#frame-report-discard,#open-training-report{justify-self:start;min-height:44px;max-width:100%;white-space:normal}
+#frame-report-copy,#frame-report-discard,#open-training-report,#open-measured-training{justify-self:start;min-height:44px;max-width:100%;white-space:normal}
 #frame-report-feedback{margin:0;color:#d4ede6;font-size:.81rem}
 #frame-detail:not([hidden]){display:block;color:#a8e8d0;font:650 .7rem ui-monospace,monospace;line-height:1.15}
 #pref-sound-test{justify-self:start;min-height:44px;max-width:100%;white-space:normal}
 #pref-sound-test-status{margin:0;color:#e3f7ea;font-size:.81rem}
 
+.game-options-body .pref-minimap-row{flex-wrap:wrap;justify-content:space-between}
+.pref-minimap-row select{min-height:44px;max-width:100%;margin:0}
 .pref-row input[type=checkbox]{flex:none;width:20px;height:20px;min-height:20px;margin:0;padding:0;accent-color:var(--mint)}
 /* Native controls keep keyboard steps, an accessible value and a distinct thumb. */
 .sound-options{min-width:0;margin:0;padding:0 6px 6px;border:1px solid #41655b;border-radius:6px}
@@ -219,7 +221,8 @@ input,select{min-width:0;background:#0d1d21;color:#eff8f5}
   #game:not([hidden]){
     display:grid;
     position:relative;
-    grid-template-columns:minmax(0,1fr) clamp(162px,30vw,218px);
+    --landscape-sidebar:clamp(162px,30vw,218px);
+    grid-template-columns:minmax(0,1fr) var(--landscape-sidebar);
     grid-template-areas:'arena top' 'arena clock' 'arena foot';
     grid-template-rows:auto auto 1fr;
     align-items:start;
@@ -227,7 +230,7 @@ input,select{min-width:0;background:#0d1d21;color:#eff8f5}
     margin:0;
   }
   #game:not([hidden]):has(.foot > #boost:first-child){
-    grid-template-columns:clamp(162px,30vw,218px) minmax(0,1fr);
+    grid-template-columns:var(--landscape-sidebar) minmax(0,1fr);
     grid-template-areas:'top arena' 'clock arena' 'foot arena';
   }
   #game .arena{
@@ -277,6 +280,13 @@ input,select{min-width:0;background:#0d1d21;color:#eff8f5}
     overflow:hidden;
     clip-path:inset(50%);
     white-space:nowrap;
+  }
+}
+/* Let enlarged text use more of the landscape sidebar instead of wrapping
+   the time and room controls around each other above the boost button. */
+@media (orientation:landscape) and (max-width:1024px) and (max-height:500px) and (pointer:coarse){
+  #game:not([hidden]){
+    --landscape-sidebar:max(clamp(162px,30vw,218px),min(49vw,calc(18rem - 218px)));
   }
 }
 @media (orientation:landscape) and (max-width:640px) and (max-height:500px) and (pointer:coarse){
@@ -395,7 +405,9 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
 #overlay.is-spectating .notice{width:max-content;max-width:90%;gap:3px;padding:5px 9px;
   background:#162b43ed;border-color:#7896ac;border-radius:8px;box-shadow:none;font-size:.81rem}
 #spectator-watch{margin:0;color:#d4eef5;overflow-wrap:anywhere}
-#overlay.is-spectating #spectator-next{pointer-events:auto;min-width:44px;min-height:44px;padding:4px 8px;white-space:normal;font-size:.81rem}
+#spectator-score{margin:0;color:#d4eef5;font-variant-numeric:tabular-nums;font-size:.81rem}
+#spectator-switch:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+#overlay.is-spectating :is(#spectator-prev,#spectator-next){pointer-events:auto;min-width:44px;min-height:44px;padding:4px 8px;white-space:normal;font-size:.81rem}
 #round-link-note{margin:0;color:#d4e5f1;font-size:.81rem;line-height:1.35}
 #waiting-roster{text-align:left;min-width:0}
 #waiting-roster-title{margin:0 0 4px;color:#c6e0ed;font-size:.81rem}
@@ -550,6 +562,17 @@ canvas:focus-visible{outline:2px solid #fff4bc;outline-offset:-4px}
   }
 }
 
+/* The room name and its code can share a line on wider touch landscape.
+   Keep the generic caption for assistive technology and avoid spending an
+   extra visual row on it when a real name is already present. */
+@media (orientation:landscape) and (min-width:641px) and (max-width:1024px) and (max-height:430px) and (pointer:coarse){
+  #game .game-top .code:has(> #room-display-name:not([hidden])) > #room-caption{
+    position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);
+  }
+  #game .game-top .code:has(> #room-display-name:not([hidden])) > #room-display-name{grid-column:1;grid-row:1}
+  #game .game-top .code:has(> #room-display-name:not([hidden])) > #room-code{grid-column:2;grid-row:1}
+  #game .game-top :is(#share,#native-share){line-height:1.18}
+}
 /* A pending command must be discoverable without dropping keyboard focus. */
 :is(#round-start,#respawn)[aria-disabled=true]{opacity:.66;cursor:progress}
 
@@ -643,13 +666,17 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
   color:#e7f3f5;border-color:#78989f;background:#1a3b46;white-space:normal;text-align:center}
 .arcade-hero[data-arena=ice] #arcade-arena-swap{color:#e2f4ff;border-color:#7bb9dd;background:#234b6b}
 
-/* A tall phone keeps the large field but reserves the bottom boost target
-   when portrait returns after rotation. The short and landscape layouts
-   already have independent safe-area budgets. */
+/* Use match controls, not the disabled lobby account header, above the
+   arena on tall touch screens. Keep the header when results reopen Profile. */
 @media (orientation:portrait) and (max-width:500px) and (min-height:701px) and (pointer:coarse){
+  main:has(> #game:not([hidden])) > header:has(#shell-account-button:disabled){display:none}
   #game .arena canvas{
-    height:clamp(300px,calc(59vh - 24px),570px);
-    height:clamp(300px,calc(59svh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom))),570px);
+    /* Reserve space for the wrapping match HUD at enlarged text sizes.
+       At standard 16px text this keeps the full-height arena unchanged. */
+    --portrait-text-reserve:max(0px,calc(8rem - 128px));
+    --portrait-board-min:max(180px,calc(300px - var(--portrait-text-reserve)));
+    height:clamp(var(--portrait-board-min),calc(59vh - 24px - var(--portrait-text-reserve)),570px);
+    height:clamp(var(--portrait-board-min),calc(59svh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom)) - var(--portrait-text-reserve)),570px);
   }
 }
 
@@ -921,4 +948,21 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
 }
 @media(max-width:1024px) and (max-height:430px) and (orientation:landscape) and (pointer:coarse){
   #join #room-directory>summary{scroll-margin-block-start:max(8px,env(safe-area-inset-top))}
+}
+
+#result-personal:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;text-align:left}
+#result-own-score{margin:0;color:var(--result-accent,var(--text));font-weight:700;overflow-wrap:anywhere}
+#result-own-row{min-height:44px}
+#round-results .result-own:focus-visible{outline:2px solid #fff3a6;outline-offset:-2px}
+
+#spectator-switch button[aria-disabled=true]{opacity:.64;cursor:default}
+
+#open-measured-training[aria-disabled=true]{opacity:.64;cursor:default}
+
+/* A 320×568 phone still needs the actual Rooms control on first view.
+   Shrink only the decorative artwork; keep the warning and touch targets. */
+@media(max-width:375px) and (min-height:501px) and (max-height:600px) and (orientation:portrait){
+  #join .arcade-hero .arcade-art{max-height:52px}
+  #join .arcade-hero{gap:7px;padding-block:10px}
+  #join .arcade-modes-title{margin-block:5px -2px}
 }

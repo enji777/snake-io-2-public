@@ -4,15 +4,15 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 const client=await readFile(new URL('../public/client.js',import.meta.url),'utf8');
 
-test('only strict booleans are persisted and OS motion preference cannot be overridden',()=>{
- const desired=new Map([['snake.preferences.v1','{"reduce":"yes","left":true,"lightRender":"yes","frameDetail":"yes","touchAim":"yes","token":"ignore me"}']]);
+test('settings validate strict booleans and map modes without overriding OS motion preference',()=>{
+ const desired=new Map([['snake.preferences.v1','{"reduce":"yes","left":true,"lightRender":"yes","frameDetail":"yes","touchAim":"yes","minimap":"bogus","token":"ignore me"}']]);
  const handlers={};
  const elem=id=>({id,checked:false,addEventListener(type,run){handlers[id+type]=run;}});
  const boost={id:'boost'},telemetry={id:'telemetry'},bar={firstElementChild:telemetry,lastElementChild:boost,
   prepend(){this.firstElementChild=boost;this.lastElementChild=telemetry;},
   append(){this.firstElementChild=telemetry;this.lastElementChild=boost;}};
  boost.parentElement=bar;
- const elements={'pref-reduce':elem('reduce'),'pref-left':elem('left'),'pref-light-render':elem('light'),'pref-frame-detail':elem('detail'),'pref-touch-aim':elem('touch'),boost};
+ const elements={'pref-reduce':elem('reduce'),'pref-left':elem('left'),'pref-light-render':elem('light'),'pref-frame-detail':elem('detail'),'pref-touch-aim':elem('touch'),'pref-minimap':elem('map'),boost};
  const reduced={matches:true,addEventListener(type,run){handlers['motion'+type]=run;}};
  let quiet=false;
  const scope={session:null,resetFrameTiming(){},reduced,$:id=>elements[id],localStorage:{getItem:key=>desired.get(key),setItem:(k,v)=>desired.set(k,v)},
@@ -23,22 +23,28 @@ test('only strict booleans are persisted and OS motion preference cannot be over
  assert.equal(elements['pref-light-render'].checked,false);
  assert.equal(elements['pref-frame-detail'].checked,false);
  assert.equal(elements['pref-touch-aim'].checked,false);
+ assert.equal(elements['pref-minimap'].value,'auto');
  assert.equal(quiet,true);assert.equal(bar.firstElementChild,boost);
  reduced.matches=false;handlers.motionchange();assert.equal(quiet,false);
  elements['pref-reduce'].checked=true;elements['pref-left'].checked=false;handlers.reducechange();
  assert.equal(quiet,true);assert.equal(bar.lastElementChild,boost);
  const stored=JSON.parse(desired.get('snake.preferences.v1'));
- assert.deepEqual(stored,{reduce:true,left:false,lightRender:false,frameDetail:false,touchAim:false});
+ assert.deepEqual(stored,{reduce:true,left:false,lightRender:false,frameDetail:false,touchAim:false,minimap:'auto'});
  elements['pref-light-render'].checked=true;handlers.lightchange();
- assert.deepEqual(JSON.parse(desired.get('snake.preferences.v1')),{reduce:true,left:false,lightRender:true,frameDetail:false,touchAim:false});
+ assert.deepEqual(JSON.parse(desired.get('snake.preferences.v1')),{reduce:true,left:false,lightRender:true,frameDetail:false,touchAim:false,minimap:'auto'});
  elements['pref-frame-detail'].checked=true;handlers.detailchange();
  assert.equal(JSON.parse(desired.get('snake.preferences.v1')).frameDetail,true);
  elements['pref-touch-aim'].checked=true;handlers.touchchange();
  assert.equal(JSON.parse(desired.get('snake.preferences.v1')).touchAim,true);
+ for(const [input,expected] of [['always','always'],['off','off'],['not-a-mode','auto']]){
+  elements['pref-minimap'].value=input;handlers.mapchange();
+  assert.equal(JSON.parse(desired.get('snake.preferences.v1')).minimap,expected);
+  assert.equal(elements['pref-minimap'].value,expected);
+ }
 });
 
 test('keyboard controls do not intercept native fields and release on UI focus',()=>{
- const events={},doc={},canvas={},body={},boost={},nativeControl={},sync=[],angles=[],marker={hidden:false};
+ const events={},doc={},canvas={addEventListener:(name,fn)=>events['board'+name]=fn},body={},boost={},nativeControl={},sync=[],angles=[],marker={hidden:false};
  const scope={canvas,touchAimMarker:marker,boostControl:boost,document:Object.assign(doc,{body,addEventListener:(name,fn)=>events['doc'+name]=fn}),
   gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},snapshot:{players:[{id:'own',alive:true}]},roundPlaying:()=>true,boostKeys:new Set(),keys:new Set(),steeringSource:null,
   syncBoostInput:()=>sync.push([...scope.boostKeys]),setAngle:v=>angles.push(v),
@@ -68,7 +74,7 @@ test('keyboard controls do not intercept native fields and release on UI focus',
 });
 
 test('either held keyboard boost key keeps boost active until the last release',()=>{
- const events={},canvas={},boost={},body={},boostKeys=new Set(),sync=[];
+ const events={},canvas={addEventListener:(name,fn)=>events['board'+name]=fn},boost={},body={},boostKeys=new Set(),sync=[];
  const scope={canvas,boostControl:boost,document:{body,addEventListener(){}},
   gameInputPageActive:()=>true,addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},snapshot:{players:[{id:'own',alive:true}]},
   roundPlaying:()=>true,boostKeys,keys:new Set(),syncBoostInput:()=>sync.push(boostKeys.size),
@@ -87,14 +93,19 @@ test('either held keyboard boost key keeps boost active until the last release',
 
 test('blur cleanup releases captures from both controls before resetting boost',()=>{
  const captured=[],keys=new Set(['ArrowLeft']);
- let lessonInterrupts=0;
+ let lessonInterrupts=0,releasedAim;
  const control=label=>({hasPointerCapture:()=>true,releasePointerCapture:id=>captured.push([label,id])});
  const scope={canvas:control('arena'),boostControl:control('boost'),keys,trackedPointer:3,boostPointer:7,boostKeys:new Set(['Space','Enter']),steeringSource:'keyboard',
-  hideTouchAim(){},lesson:{interrupt(){lessonInterrupts++;}},setBoost:value=>assert.equal(value,false)};
- runInNewContext(client.slice(client.indexOf('function clearGameInput('),client.indexOf('const roundPlaying='))+'\nclearGameInput();',scope);
+  boosting:true,angle:Math.PI,queue:{lastAim:()=>Math.PI/2},
+  hideTouchAim(){},lesson:{interrupt(){lessonInterrupts++;}},setBoost:value=>{assert.equal(value,false);releasedAim=scope.angle;}};
+ runInNewContext(client.slice(client.indexOf('function clearGameInput('),client.indexOf('const roundPlaying='))+'\nclearGameInput();',Object.assign(scope,{controlEpoch:0}));
  assert.deepEqual(captured,[['arena',3],['boost',7]]);
- assert.equal(lessonInterrupts,1);
+ assert.equal(lessonInterrupts,1);assert.equal(releasedAim,Math.PI/2);
  assert.deepEqual([scope.trackedPointer,scope.boostPointer],[null,null]);assert.equal(scope.boostKeys.size,0);assert.equal(keys.size,0);assert.equal(scope.steeringSource,null);
+ scope.angle=-Math.PI/2;scope.steeringSource='pointer';scope.boosting=false;
+ runInNewContext(client.slice(client.indexOf('function clearGameInput('),client.indexOf('const roundPlaying='))+'\nclearGameInput();',scope);
+ assert.equal(scope.angle,Math.PI/2);
+ assert.equal(scope.steeringSource,null);
 });
 
 test('lighter graphics caps the backing resolution independently of layout and frame cadence',()=>{
@@ -131,7 +142,7 @@ test('touch marker is local, opt-in and clamped without claiming another finger'
 });
 
 test('keyboard steering does not require boost but still requires a live own seat and usable connection',()=>{
- const events={},canvas={},boostControl={disabled:true},body={},angles=[],boosts=[];
+ const events={},canvas={addEventListener:(name,fn)=>events['board'+name]=fn},boostControl={disabled:true},body={},angles=[],boosts=[];
  const own={id:'own',alive:true};
  const scope={canvas,boostControl,touchAimMarker:null,document:{body,addEventListener(){}},
   addEventListener:(name,fn)=>events[name]=fn,online:true,session:{id:'own'},
@@ -169,4 +180,45 @@ test('media changes use one modern or legacy listener, without requiring an even
  watch({addListener(...args){calls.push(args);}},listener);
  assert.doesNotThrow(()=>watch({},listener));
  assert.deepEqual(calls,[['change',listener],[listener]]);
+});
+
+test('spectator arrows work on the arena and camera buttons without stealing other shortcuts',()=>{
+ const calls=[],events=new Map(),node=()=>({addEventListener(name,fn){events.set(this,[name,fn]);}});
+ const canvas=node(),prev=node(),next=node(),elements={'spectator-prev':prev,'spectator-next':next};
+ let available=true;
+ const scope={canvas,$:id=>elements[id],cycleSpectatorView(previous){calls.push(previous);return available;}};
+ const start=client.indexOf('function spectatorArrow(');
+ const end=client.indexOf("\naddEventListener('keydown'",start);
+ assert.ok(start>=0&&end>start);
+ runInNewContext(client.slice(start,end),scope);
+ const act=(currentTarget,code,fields={})=>{
+  const e={code,target:currentTarget,currentTarget,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...fields};
+  const [name,handler]=events.get(currentTarget);assert.equal(name,'keydown');
+  handler(e);return e.defaultPrevented;
+ };
+ for(const target of [canvas,prev,next]){
+  assert.equal(act(target,'ArrowLeft'),true);
+  assert.equal(act(target,'ArrowRight'),true);
+  for(const [code,fields] of [['ArrowLeft',{target:{}}],['ArrowLeft',{shiftKey:true}],
+   ['ArrowRight',{ctrlKey:true}],['ArrowRight',{repeat:true}],['ArrowRight',{isComposing:true}],['KeyA',{}]])
+   assert.equal(act(target,code,fields),false);
+ }
+ available=false;
+ assert.equal(act(next,'ArrowRight'),false,'a stale camera does not own the arrow key');
+ assert.deepEqual(calls,[true,false,true,false,true,false,false]);
+});
+
+test('canvas startup keeps window resize tracking with no working ResizeObserver',()=>{
+ const begin=client.indexOf("if(typeof globalThis.ResizeObserver==='function')");
+ const end=client.indexOf('function revealCompactArenaTop()',begin);
+ assert.ok(begin>=0&&end>begin);
+ for(const variant of ['missing','broken','working']){
+  const calls=[],scope={canvas:{},syncViewport(){},addEventListener:(name,fn)=>calls.push([name,fn])};
+  if(variant!=='missing')scope.ResizeObserver=class{
+   constructor(fn){assert.equal(fn,scope.syncViewport);}
+   observe(node){assert.equal(node,scope.canvas);if(variant==='broken')throw Error('disabled');calls.push(['observe',node]);}
+  };
+  runInNewContext(client.slice(begin,end),scope);
+  assert.deepEqual(calls,variant==='working'?[['observe',scope.canvas],['resize',scope.syncViewport]]:[['resize',scope.syncViewport]]);
+ }
 });

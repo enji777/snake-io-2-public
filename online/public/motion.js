@@ -1,4 +1,4 @@
-export const TRAINING_REPORT_MOTION_BUILD='c4948cec2ef860b3';
+export const TRAINING_REPORT_MOTION_BUILD='758c34d0530d7750';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
 export const TURN_SPEED=9.6;
 export const BASE_SPEED=132, BOOST_MULTIPLIER=1.55;
@@ -110,7 +110,7 @@ export function makeFrameTimingMeter(){
    else if(ms>=7&&ms<=10)between7And10++;
    else if(ms>=15&&ms<=19)between15And19++;
   }
-  const result={p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:Math.ceil(durations.at(-1)),
+  const result={p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:Math.ceil(durations[durations.length-1]),
    over50,intervals:durations.length,fps:Math.round(durations.length*1000/(now-start)),between7And10,between15And19};
   durations.length=0;start=now;
   return result;
@@ -131,7 +131,7 @@ export function makeTrainingAckMeter(){
   summary(){
    if(!count)return null;
    const sorted=samples.slice(0,count).sort(),q=fraction=>Math.ceil(sorted[Math.ceil(fraction*count)-1]);
-   return {count,p50:q(.5),p95:q(.95),max:Math.ceil(sorted.at(-1))};
+   return {count,p50:q(.5),p95:q(.95),max:Math.ceil(sorted[sorted.length-1])};
   }
  };
 }
@@ -226,13 +226,16 @@ export function pickSpectator(players,previousId){
 
 
 // Keep the switch order stable even if scores or snapshot order change.
-export function nextSpectator(players,currentId){
+export function nextSpectator(players,currentId){return cycleSpectator(players,currentId,false);}
+export function previousSpectator(players,currentId){return cycleSpectator(players,currentId,true);}
+function cycleSpectator(players,currentId,reverse){
+ const before=(a,b)=>reverse?a>b:a<b;
  if(!Array.isArray(players)||typeof currentId!=='string')return null;
  let first=null,next=null;
  for(const p of players){
   if(!spectatorCandidate(p)||p.id===currentId)continue;
-  if(!first||p.id<first.id)first=p;
-  if(p.id>currentId&&(!next||p.id<next.id))next=p;
+  if(!first||before(p.id,first.id))first=p;
+  if(before(currentId,p.id)&&(!next||before(p.id,next.id)))next=p;
  }
  return next??first;
 }

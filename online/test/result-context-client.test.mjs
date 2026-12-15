@@ -17,7 +17,7 @@ function node(){
 const own={id:'me',nick:'Я',alive:true,score:7,rank:1};
 const finish={phase:'finished',number:1,host:'me',leftMs:0,cause:'time',ranking:[own]};
 function fixture(seat={},arena,oldHtml=false){
- const nodes=new Map();
+ const nodes=new Map(),restorations=[];
  const $=id=>{
   if(oldHtml&&['result-context','result-reward-note','result-replay','round-announcement','settling-help','waiting-roster','waiting-roster-title','waiting-roster-list'].includes(id))return null;
   if(!nodes.has(id))nodes.set(id,node());
@@ -25,14 +25,15 @@ function fixture(seat={},arena,oldHtml=false){
  };
  const scope={$,motion:{},practiceBestNote:null,navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{activeElement:null,createElement:node},session:{id:'me',mode:'timed',...seat},
   snapshot:{arena,players:[own]},online:true,paintedRound:'',roundUiKey:'',pose:null,roundAnnouncement:$('round-announcement'),announcedFinal:null,announcedDeadline:null,getComputedStyle:()=>({getPropertyValue:()=> '1'}),
-  boosting:false,angle:0,state(){},sendControl(){},clearGameInput(){},focusArena(){}};
+  boosting:false,angle:0,state(){},sendControl(){},clearGameInput(){},focusArena(){},
+  revealCompactArenaTop(){restorations.push(scope.paintedRound);}};
  const api=runInNewContext(
   fragment('function setRoomActionCue(', 'function resetRoomActions(')+
   fragment('function gameplayKills(', 'let lastGameplayAnnouncement=')+
-  fragment('function overlay(', 'function state(')+
+  fragment('let spectatorFinalFocus=', 'function state(')+
   fragment('function retainShownFinal(', 'function sendControl(')+
   fragment('const roundRu=', 'function paintHud(')+'\n({overlay,paintRound,retainShownFinal,setClockPending(x){awaitingNetworkSnapshot=x;}})',scope);
- return {scope,context:$('result-context'),reward:$('result-reward-note'),$:id=>$(id),...api};
+ return {scope,restorations,context:$('result-context'),reward:$('result-reward-note'),$:id=>$(id),...api};
 }
 
 test('true finals display the mode, canonical arena and factual finish reason alongside results',()=>{
@@ -325,6 +326,7 @@ test('ordinary guest final explains no coins without suggesting late login can c
  const x=fixture({training:false,guestEntry:true},'ice');
  x.paintRound({...finish,training:false},own);
  assert.match(x.reward.textContent,/вошёл в этот матч гостем.*не начислятся/);
+ assert.match(x.reward.textContent,/войди в аккаунт, затем заново зайди в комнату или создай новую/);
  assert.equal(x.reward.attributes.get('data-result-guest'),'1');
  assert.equal(x.reward.attributes.get('data-result-profile'),'0');
  const old=fixture({training:false},'ice');
@@ -578,4 +580,69 @@ test('the live scores and final results own only overflow navigation keys',()=>{
   list.scrollHeight=list.clientHeight;
   assert.equal(action('ArrowDown'),false,'a non-scrolling list leaves normal navigation alone');
  }
+});
+
+test('personal score is shown only for this seat and a multiplayer result; large tables offer a jump',()=>{
+ const x=fixture();
+ const peers=Array.from({length:4},(_,i)=>({id:'peer'+i,nick:'Друг'+i,score:99-i,rank:i+1}));
+ const ownRow={...own,rank:5,score:0};
+ for(const [ranking,personal,jump] of [[[own],'',false],[[...peers,ownRow],'Твой счёт: 0 оч.',true],[peers,'',false]]){
+  x.scope.snapshot.rules='v2';
+  x.paintRound({...finish,ranking},own);
+  assert.equal(x.$('result-own-score').textContent,personal);
+  assert.equal(x.$('result-personal').hidden,!personal);
+  assert.equal(x.$('result-own-row').hidden,!jump);
+ }
+ x.paintRound({...finish,number:2,phase:'countdown',leftMs:1000},own);
+ assert.equal(x.$('result-personal').hidden,true);
+});
+
+test('a focused spectator button transfers to final standings even when hiding clears focus',()=>{
+ const x=fixture(),controls=x.$('spectator-switch'),next=x.$('spectator-next'),results=x.$('round-results');
+ Object.defineProperty(controls,'hidden',{set(flag){if(flag&&x.scope.document.activeElement===next)x.scope.document.activeElement=null;}});
+ x.overlay('Наблюдение',false,'',[],'','',false,false,false,{nick:'Друг',canSwitch:true});
+ results.focus=opts=>{assert.equal(opts.preventScroll,true);x.scope.document.activeElement=results;};
+ x.scope.document.activeElement=next;
+ x.paintRound(finish,own);
+ assert.equal(x.scope.document.activeElement,results);
+});
+
+test('spectator focus waits through saving only for the same final and if the player has not left the arena',()=>{
+ for(const exit of ['none','focus','seat','round']){
+  const x=fixture(),board=x.$('board'),next=x.$('spectator-next'),results=x.$('round-results');
+  let moved=0;
+  x.scope.focusArena=()=>{x.scope.document.activeElement=board;};
+  results.focus=()=>{moved++;x.scope.document.activeElement=results;};
+  const paint=r=>{x.scope.snapshot.round=r;x.paintRound(r,own);};
+  x.overlay('Наблюдение',false,'',[],'','',false,false,false,{nick:'Друг',canSwitch:true});
+  x.scope.document.activeElement=next;
+  paint({...finish,phase:'settling',ranking:[]});
+  assert.equal(x.scope.document.activeElement,board);
+  assert.equal(moved,0);
+  if(exit==='focus')x.scope.document.activeElement=x.$('leave');
+  if(exit==='seat')x.scope.session={...x.scope.session};
+  paint({...finish,number:exit==='round'?2:1});
+  assert.equal(moved,exit==='none'?1:0,exit);
+ }
+});
+
+test('only the first playable transition reveals the top, once per round and never for a hidden or queued seat',()=>{
+ const x=fixture();
+ const phase=(name,number,lobby)=>x.paintRound({...finish,phase:name,number,lobby},own);
+ phase('waiting',1);
+ phase('countdown',1);
+ phase('countdown',1);
+ phase('active',1);
+ phase('active',1);
+ phase('finished',1);
+ phase('active',2);
+ phase('active',2);
+ assert.deepEqual(x.restorations,['1:countdown','2:active']);
+ phase('finished',2);
+ x.scope.document.hidden=true;
+ phase('countdown',3);
+ x.scope.document.hidden=false;
+ phase('finished',3);
+ phase('countdown',4,{queued:['me']});
+ assert.deepEqual(x.restorations,['1:countdown','2:active']);
 });

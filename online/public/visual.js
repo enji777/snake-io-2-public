@@ -76,8 +76,8 @@ export function drawArena(g,w,h,arena){
   }
   g.stroke();
 }
-export function drawFood(g,food,w,h,tints=null){
-  g.clearRect(0,0,w,h);
+export function drawFood(g,food,w,h,tints=null,clear=true){
+  if(clear)g.clearRect(0,0,w,h);
   if(!food.length)return;
   const byTint=Array.from({length:gems.length},()=>[]);
   // Build the shared silhouette and classify the pellets in one scan.
@@ -143,7 +143,7 @@ export function drawImpacts(g,effects,now,reduce,view=null){
   let drawing=false;
   for(const {x,y,color,at,wall,bodyHit} of effects){
     if(effectOutside(view,x,y,56))continue;
-    const direction=Object.hasOwn(wallImpactAngles,wall)?wallImpactAngles[wall]:null;
+    const direction=Object.prototype.hasOwnProperty.call(wallImpactAngles,wall)?wallImpactAngles[wall]:null;
     const rays=direction===null?impactRays:wallImpactRays[wall];
     if(!drawing){g.save();g.lineCap='round';drawing=true;}
     const t=Math.max(0,(now-at)/FX_MS),r=9+t*32,fade=1-t;
@@ -529,7 +529,7 @@ export function trainingEdge(own,width,height,previous=null){
  for(const edge of ['right','top','bottom'])if(distances[edge]<distances[near])near=edge;
  // A wider exit band prevents flashing across frames, and a small deadband
  // at corners keeps the direction stable when both walls are almost as close.
- const retained=Object.hasOwn(distances,previous)?distances[previous]:Infinity;
+ const retained=Object.prototype.hasOwnProperty.call(distances,previous)?distances[previous]:Infinity;
  if(retained<135&&retained<=distances[near]+16)return previous;
  if(Number.isFinite(retained)?distances[near]<135:distances[near]<=105)return near;
  return null;

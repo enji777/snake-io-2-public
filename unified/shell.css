@@ -89,3 +89,5 @@ main:has(>#lobby:not([hidden]))>header #shell-balance{max-width:38vw;overflow:hi
     height:clamp(300px,calc(59svh - max(8px,env(safe-area-inset-top) + env(safe-area-inset-bottom))),570px);
   }
 }
+
+.shell-profile-network-note{padding:10px 18px;margin:0;color:#ffd287}#shell-profile-frame[hidden]{display:none}

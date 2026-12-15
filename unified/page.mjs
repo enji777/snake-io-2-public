@@ -23,6 +23,7 @@ const dialogs=`
   <div class="shell-dialog-heading"><div><p>ЗМЕЙКА.IO</p><h2 id="shell-profile-title">Профиль и облики</h2></div>
     <button type="button" class="secondary" data-shell-close="shell-profile" aria-label="Закрыть профиль">К игре</button>
   </div>
+  <p class="shell-profile-network-note" data-profile-network-note role="status" hidden></p>
   <iframe id="shell-profile-frame" title="Аккаунт, магазин обликов и история матчей" referrerpolicy="same-origin"></iframe>
 </dialog>
 <dialog id="shell-classic" class="shell-dialog shell-dialog-classic" aria-labelledby="shell-classic-title">

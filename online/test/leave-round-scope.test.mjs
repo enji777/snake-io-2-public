@@ -12,8 +12,8 @@ function rig(){
   'leave-accept':{addEventListener(_type,fn){listeners.accept=fn;}},
   'leave-cancel':{addEventListener(_type,fn){listeners.cancel=fn;}}};
  const exits=[],focus=[];
- const scope={$:key=>el[key],session:seat,quickTrainingFlight:null,document:{hidden:false},
-  canvas:{focus(options){focus.push(options.preventScroll);}},
+ const scope={$:key=>el[key],session:seat,quickTrainingFlight:null,quickPageParked:false,awaitingNetworkSnapshot:false,navigator:{onLine:true},document:{hidden:false},
+  canvas:{focus(options){focus.push(options.preventScroll);}},focusArena(){focus.push(true);},
   snapshot:{round:{phase:'active',number:1},players:[{id:seat.id,alive:true}]},
   exitRoom(){exits.push(scope.session);}};
  const api=runInNewContext(js.slice(js.indexOf('const leaveConfirmation='),js.indexOf('const shareButton='))+
@@ -90,4 +90,54 @@ test('Stay or Escape returns the keyboard to the arena only for the same visible
  }
  const r=rig();r.button.onclick();r.syncLeaveConfirmation({phase:'finished',number:1});
  assert.deepEqual(r.focus,[]);assert.deepEqual(r.exits,[]);
+});
+
+test('hidden, parked or offline branches cannot submit an earlier leave choice',()=>{
+ for(const change of [
+  scope=>{scope.document.hidden=true;},scope=>{scope.quickPageParked=true;},
+  scope=>{scope.navigator.onLine=false;}
+ ]){
+  const r=rig();r.button.onclick();assert.equal(r.modal.open,true);
+  change(r.scope);r.listeners.accept();
+  assert.equal(r.modal.open,false);assert.deepEqual(r.exits,[]);
+ }
+ const fresh=rig();fresh.scope.navigator.onLine=false;fresh.button.onclick();
+ assert.equal(fresh.modal.open,true);fresh.listeners.accept();
+ assert.deepEqual(fresh.exits,[fresh.seat]);
+});
+
+test('a stale feed invalidates the old choice, without blocking a new explicit exit',()=>{
+ const r=rig();r.button.onclick();assert.equal(r.modal.open,true);
+ r.scope.awaitingNetworkSnapshot=true;
+ r.listeners.accept();
+ assert.equal(r.modal.open,false);assert.deepEqual(r.exits,[]);
+ r.button.onclick();assert.equal(r.modal.open,true);
+ r.scope.awaitingNetworkSnapshot=false;
+ r.syncLeaveConfirmation(r.scope.snapshot.round);
+ assert.equal(r.modal.open,false);
+ r.listeners.accept();assert.deepEqual(r.exits,[]);
+ r.button.onclick();r.listeners.accept();assert.deepEqual(r.exits,[r.seat]);
+
+ const offline=rig();offline.scope.awaitingNetworkSnapshot=true;offline.button.onclick();
+ offline.listeners.accept();assert.deepEqual(offline.exits,[offline.seat]);
+});
+
+test('without a working modal only explicit native confirmation can leave the same active round',()=>{
+ for(const mode of ['missing','throws']){
+  for(const answer of ['accept','dismiss','unsupported','error','stale']){
+   const r=rig();
+   if(mode==='missing')delete r.modal.showModal;
+   else r.modal.showModal=()=>{throw new Error('dialog unavailable');};
+   if(answer!=='unsupported')r.scope.confirm=()=>{
+    if(answer==='error')throw new Error('prompt unavailable');
+    if(answer==='stale')r.scope.snapshot.round.number++;
+    return answer==='accept'||answer==='stale';
+   };
+   r.button.onclick();
+   assert.deepEqual(r.exits,answer==='accept'?[r.seat]:[],[mode,answer]);
+   assert.deepEqual(r.focus,['dismiss','unsupported','error'].includes(answer)?[true]:[],[mode,answer]);
+   r.listeners.accept();
+   assert.equal(r.exits.length,answer==='accept'?1:0);
+  }
+ }
 });

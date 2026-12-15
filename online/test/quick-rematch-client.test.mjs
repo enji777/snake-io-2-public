@@ -17,6 +17,7 @@ function fixture({respond=async()=>proof(),phase='finished',quick=true}={}){
  const scope={
   session:seat,online:true,snapshot:{round:{phase}},document,$:id=>{if(id==='room-refresh-client')return null;assert.equal(id,'leave');return leave;},
   quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,requestTimeoutSignal,
+  navigator:{onLine:true},gameInputPageActive:()=>!document.hidden&&!scope.quickPageParked&&scope.navigator.onLine,
   endpoint:(who,verb)=>{assert.equal(who,seat);assert.equal(verb,'leave');return '/old/leave';},
   auth:()=>({authorization:'synthetic-fixture'}),state:note=>notes.push(note),
   async fetch(url,options){
@@ -27,11 +28,12 @@ function fixture({respond=async()=>proof(),phase='finished',quick=true}={}){
   joinRoom(mode){qings.push(mode);}
  };
  const fn=runInNewContext(
+  range('function cancelQuickContinuation()', 'function confirmedSoloQuick(')+
   range('async function quickRecoveryCanContinue(', 'const inputSent=')+
   range('async function requeueFinishedQuick(', "$('round-start').onclick=")+
-  '\n({requeueFinishedQuick,quickRecoveryCanContinue})',scope);
+  '\n({requeueFinishedQuick,quickRecoveryCanContinue,cancelQuickContinuation})',scope);
  return {scope,seat,leave,requests,notes,qings,history,document,
-  start:()=>fn.requeueFinishedQuick(seat),
+  start:()=>fn.requeueFinishedQuick(seat),retireFollowUp:fn.cancelQuickContinuation,
   canResume:()=>fn.quickRecoveryCanContinue(seat,()=>scope.session===seat)};
 }
 
@@ -83,4 +85,16 @@ test('hidden or stale finished response does not trigger a late admission',async
 
 test('terminal old-stream handling also waits for an in-flight result-seat release',()=>{
  assert.match(js,/if\(reason\)\{\s+if\(quickRematchFlight\?\.seat===s&&!await quickRecoveryCanContinue\(s,current\)\)return;/);
+});
+
+test('a completed old leave after foregrounding is reconciled without a replacement search',async()=>{
+ const pending=Promise.withResolvers(),q=fixture({respond:()=>pending.promise});
+ const now=q.start();
+ q.scope.quickPageParked=true;q.retireFollowUp();q.scope.quickPageParked=false;
+ pending.resolve(proof());await now;
+ assert.equal(q.scope.session,null);
+ assert.deepEqual(q.requests,['/old/leave']);
+ assert.deepEqual(q.qings,[]);
+ assert.deepEqual(q.history,['Предыдущий матч закрыт. Новый поиск можно начать из меню.']);
+ assert.equal(q.leave.disabled,false);
 });

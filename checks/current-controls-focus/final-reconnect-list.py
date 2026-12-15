@@ -1,12 +1,12 @@
 """A local browser temporarily loses its real SSE after seeing the final."""
-import json, os
+import json, os, re
 from contextlib import ExitStack
 from urllib.request import Request, urlopen
 from playwright.sync_api import expect, sync_playwright
 from run import actor, app, join
 
-with sync_playwright() as pw, pw.chromium.launch(executable_path=os.environ['CHROMIUM']) as browser, app('keyboard-final-fixture.mjs') as origin:
-    with actor(browser, origin, 320) as (page, events), ExitStack() as peers:
+def check(browser,origin,width):
+    with actor(browser, origin, width) as (page, events), ExitStack() as peers:
         page.evaluate("""() => {
           const original = window.fetch;
           window.finalProbe = {block:false, attempts:0};
@@ -20,16 +20,32 @@ with sync_playwright() as pw, pw.chromium.launch(executable_path=os.environ['CHR
           };
         }""")
         room = join(page,'ФиналТеста')
-        for n in range(7):
-            response=page.request.post(origin+'/room',data={'code':room,'nick':f'Партнёр{n+1}'})
+        peer,_=peers.enter_context(actor(browser,origin,780))
+        assert join(peer,'Ш'*16+'0Щ',friend=room)==room
+        for n in range(6):
+            response=page.request.post(origin+'/room',data={'code':room,'nick':'Ш'*16+str(n+1)+'Щ'})
             assert response.status==201
             token=response.json()['token']
             peers.enter_context(urlopen(Request(origin+'/room/'+room+'/stream',
                 headers={'Authorization':'Bearer '+token}),timeout=4))
         page.wait_for_function('()=>qaControls.frame?.playersCount===8')
-        page.locator('#round-start').click()
+        expect(page.locator('#round-start-roster-note')).to_contain_text('Подключены: 8 из 8.')
+        with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/start-round')) as reply:
+            page.locator('#round-start').click()
+        assert reply.value.status==200,reply.value.text()
         results=page.locator('#round-results')
         expect(results.locator('li')).to_have_count(8, timeout=10000)
+        expect(page.locator('#result-own-score')).to_have_text(re.compile(r'^Твой счёт: \d+ ед\.$'))
+        button=page.locator('#result-own-row')
+        own=results.locator('.result-own')
+        expect(button).to_be_visible()
+        button.focus()
+        page.keyboard.press('Enter')
+        expect(own).to_be_focused()
+        assert own.evaluate('''r=>{
+          const inner=r.getBoundingClientRect(), outer=r.parentElement.getBoundingClientRect();
+          return inner.top>=outer.top-1&&inner.bottom<=outer.bottom+1;
+        }''')
         results.focus()
         earlier=results.evaluate("""el=>{
           el.scrollTop=el.scrollHeight;
@@ -56,6 +72,28 @@ with sync_playwright() as pw, pw.chromium.launch(executable_path=os.environ['CHR
         expect(page.locator('#status')).to_have_text('В сети')
         assert page.evaluate('window.finalProbe.attempts')>=2
         verify_results()
+        cue=page.locator('#room-ready-status')
+        expect(cue).to_have_text('К новому раунду готовы: 0 из 8')
+        peer_ready=peer.locator('#room-ready-toggle')
+        peer_ready.press('Enter')
+        expect(peer_ready).to_have_attribute('aria-pressed','true')
+        expect(cue).to_have_text('К новому раунду готовы: 1 из 8')
+        verify_results()
+        ready=page.locator('#room-ready-toggle')
+        ready.press('Enter')
+        expect(ready).to_have_attribute('aria-pressed','true')
+        expect(ready).to_be_focused()
+        expect(cue).to_have_text('К новому раунду готовы: 2 из 8')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         assert events==['room','start-round'],events
-        print(json.dumps({'chromium':browser.version,'width':320,'seats':8,'identicalRowsFocusScroll':True,
-                          'sameSeat':True,'noRepeatedAdmissionOrStart':True}))
+        print(json.dumps({'engine':browser.browser_type.name,'version':browser.version,'width':width,'seats':8,'identicalRowsFocusScroll':True,
+                          'sameSeat':True,'noRepeatedAdmissionOrStart':True,'compactNextRoundReady':True}))
+
+
+if __name__=='__main__':
+    with sync_playwright() as pw:
+        for engine,env,width in [('chromium','CHROMIUM',320),('webkit','QA_WEBKIT',390)]:
+            if engine=='webkit' and env not in os.environ:
+                continue
+            with getattr(pw,engine).launch(executable_path=os.environ[env]) as browser,app('keyboard-final-fixture.mjs') as origin:
+                check(browser,origin,width)

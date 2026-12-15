@@ -31,6 +31,9 @@ button{font:inherit;font-weight:600;color:#08131f;background:var(--accent);borde
 button:disabled,button[aria-disabled=true]{background:var(--line);color:var(--muted);cursor:default}
 form{display:flex;gap:8px;flex-wrap:wrap}
 input{flex:1 1 200px;min-width:0;max-width:100%;font:inherit;color:var(--text);background:#0e1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:40px}
+.refresh-quests{margin-top:12px;gap:6px 12px}
+.refresh-quests p{margin:0}
+.refresh-quests button{background:var(--card);border:1px solid var(--line);color:var(--text);font-size:.875rem}
 .msg{min-height:1.2em;font-size:.9rem;color:var(--muted)}
 .msg.bad{color:var(--bad)}
 [hidden]{display:none!important}
@@ -67,7 +70,11 @@ input{flex:1 1 200px;min-width:0;max-width:100%;font:inherit;color:var(--text);b
 <section class="card" style="margin-top:14px">
 <h2 id="quests-title" tabindex="-1">Задания на сегодня</h2>
 <ul id="quests"></ul>
-<p class="muted" style="margin:12px 0 0">Считаются обычные матчи на время с аккаунтом. Задания на очки берут счёт на финише: если рывок расходует массу, счёт снижается. Обновление в 00:00 UTC.</p>
+<div class="row refresh-quests">
+<p class="muted" id="progress-reset-note">Обновление в 00:00 UTC.</p>
+<button type="button" class="secondary" id="progress-refresh-day" aria-describedby="progress-reset-note" hidden>Обновить задания</button>
+</div>
+<p class="muted" style="margin:12px 0 0">Считаются обычные матчи на время с аккаунтом. Задания на очки берут счёт на финише: если рывок расходует массу, счёт снижается.</p>
 </section>
 
 <section class="card" style="margin-top:14px">
@@ -83,6 +90,7 @@ input{flex:1 1 200px;min-width:0;max-width:100%;font:inherit;color:var(--text);b
 <div class="msg" id="msg" role="status">Загружаем прогресс…</div>
 <button type="button" id="progress-retry" aria-describedby="msg" hidden>Повторить загрузку</button>
 <a id="progress-reopen" href="/progress" aria-describedby="msg" hidden>Открыть прогресс текущего аккаунта</a>
+<a id="progress-access-link" href="/" aria-describedby="msg" hidden>Открыть вход по коду</a>
 </main>
 <script type="module" src="/progress.js"></script>
 </body>

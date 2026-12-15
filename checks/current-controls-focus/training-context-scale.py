@@ -23,7 +23,9 @@ with subprocess.Popen(['node','--input-type=module','-e',"""
     menu=p.locator('#arcade-settings')
     menu.locator('summary').click()
     p.locator('#pref-frame-detail').check()
-    if optical:p.locator('#pref-light-render').check()
+    if optical:
+     p.locator('#pref-light-render').check()
+     p.locator('#pref-minimap').select_option('off')
     p.locator('input[name="nick"]').fill('PrivateReportFixture')
     p.locator('select[name="arena"]').select_option('ice')
     p.locator('#solo').click()
@@ -44,6 +46,8 @@ with subprocess.Popen(['node','--input-type=module','-e',"""
     assert f'Буфер отрисовки: {size["w"]}×{size["h"]} px · DPR 3' in report,report
     scales=[(size['w']/size['cssW']),(size['h']/size['cssH'])]
     assert f'{scales[0]:.2f}× по ширине, {scales[1]:.2f}× по высоте'.replace('.',',') in report,report
+    assert 'Ориентация страницы: вертикальная' in report
+    assert ('Мини-карта: выключена' if optical else 'Мини-карта: авто') in report
     assert 'DPR сообщает браузер' in report and 'Это не частота экрана и не пинг.' in report
     assert 'Тренировка: Обычная тренировка · Лёд · поле 1024×704 ед.' in report,report
     slow,total=map(int,re.search(r'>50 мс: (\d+) из (\d+)',report).groups())

@@ -55,11 +55,11 @@ function fillMusicChunk(samples,offset){
  * dispose() permanently stops playback and releases the owned AudioContext.
  * Events received while audio is unavailable are never queued or replayed.
  */
-export function createGameAudio({contextFactory=browserContext,later=setTimeout,cancel=clearTimeout}={}){
+export function createGameAudio({contextFactory=browserContext,later=setTimeout,cancel=clearTimeout,clock=()=>performance.now()}={}){
  let context=null, effectsBus=null, musicBus=null, background=null, buffer=null, pendingResume=null, preparation=null;
  let disposed=false, visible=true, playing=false, musicUnavailable=false;
  let {muted,effects,music}=DEFAULT_GAME_AUDIO;
- const voices=new Set(), finalIds=new Set();
+ const voices=new Set(), finalIds=new Set(), resumes=new Set();
 
  function releaseVoice(voice, stop=false){
    voices.delete(voice);
@@ -173,17 +173,25 @@ export function createGameAudio({contextFactory=browserContext,later=setTimeout,
      updateMusic();
      return Promise.resolve(true);
    }
-   if(pendingResume)return pendingResume;
-   const owned=context;
+   const now=clock();
+   if(pendingResume&&(now-pendingResume.at<1500||resumes.size>=2))return pendingResume.promise;
+   if(resumes.size>=2)return Promise.resolve(false);
+   const owned=context, attempt={at:now,promise:null};
    try{
-     // To satisfy browsers' activation restrictions, call resume in the
-     // trusted event's stack, not in a promise or a timeout callback.
-     pendingResume=Promise.resolve(owned.resume()).then(()=>{
-       if(disposed||context!==owned||owned.state!=='running')return false;
+     // A browser can leave resume unresolved. After the preview window,
+     // one new trusted gesture may retry; there is never a timer retry.
+     // Keep at most two native calls outstanding, on the same context.
+     attempt.promise=Promise.resolve(owned.resume()).then(()=>{
+       if(disposed||context!==owned||pendingResume!==attempt||owned.state!=='running')return false;
        updateMusic();
        return true;
-     },()=>false).finally(()=>{pendingResume=null;});
-     return pendingResume;
+     },()=>false).finally(()=>{
+       resumes.delete(attempt);
+       if(pendingResume===attempt)pendingResume=null;
+     });
+     pendingResume=attempt;
+     resumes.add(attempt);
+     return attempt.promise;
    }catch{return Promise.resolve(false);}
  }
  function setSettings(next={}){
@@ -208,7 +216,7 @@ export function createGameAudio({contextFactory=browserContext,later=setTimeout,
    updateMusic();
  }
  function cue(name,matchId){
-   if(disposed||typeof name!=='string'||!Object.hasOwn(CUES,name))return false;
+   if(disposed||typeof name!=='string'||!Object.prototype.hasOwnProperty.call(CUES,name))return false;
    const important=name==='final';
    if(important){
      if(typeof matchId!=='string'||!matchId.length||matchId.length>128||
@@ -256,7 +264,7 @@ export function createGameAudio({contextFactory=browserContext,later=setTimeout,
    quietly(()=>musicBus?.disconnect());
    const owned=context;
    context=null; effectsBus=null; musicBus=null; buffer=null;
-   finalIds.clear();
+   finalIds.clear();pendingResume=null;resumes.clear();
    close(owned);
  }
  return Object.freeze({unlock,setSettings,setVisible,setPlaying,cue,dispose});

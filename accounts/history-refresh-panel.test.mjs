@@ -18,18 +18,18 @@ function fixture({oldMarkup=false}={}){
   if(!nodes.has(id))nodes.set(id,element());
   return nodes.get(id);
  };
- let identityObserver;
+ let identityObserver,profileReads=0;
  const account={id:3,recentMatches:recent(20)};
  const ctx={
-  el,document:doc,user:account,panelIdentity:{accountId:3},AbortController,setTimeout,clearTimeout,
+  el,document:doc,confirmation:null,revokeOwner:null,user:account,panelIdentity:{accountId:3},AbortController,setTimeout,clearTimeout,
   accountScope:p=>p?.id??null,matchDate:{format:n=>String(n)},
   observeRecoveryPanelIdentity(fn){identityObserver=fn;},
   async fetch(url,options){routeCalls.push(url);assert.equal(options.method,undefined);return await responses.shift();},
-  refresh(){assert.fail('no profile request in this fixture');}
+  refresh(){profileReads++;},paintProfileReadStatus(message){el('profile-read-status').textContent=message;}
  };
  const panel=runInNewContext(code+'\n({paintRecentHistory,retireHistoryRead})',ctx);
  function replace(next){ctx.user=next;panel.paintRecentHistory();}
- return {el,doc,routeCalls,responses,replace,account,retire:panel.retireHistoryRead,
+ return {el,doc,routeCalls,responses,replace,account,profileReads:()=>profileReads,retire:panel.retireHistoryRead,
   newIdentity(next){ctx.panelIdentity={accountId:next?.id};identityObserver();replace(next);}};
 }
 const recent=(n,start=500)=>Array.from({length:n},(_,i)=>({
@@ -229,4 +229,24 @@ test('parking history retains confirmed rows and the exact filter for explicit r
  late.resolve(ok([{...confirmed,time:777}]));await pending;
  assert.equal(select.value,'night');assert.match(list.children[0].textContent,/^333/);
  assert.equal(x.routeCalls.length,3);
+});
+
+test('a different confirmed owner or expired session immediately parks the previous profile display',async()=>{
+ for(const reply of [ok(recent(1,111),null,9),{status:401,ok:false}]){
+  const x=fixture();x.replace(x.account);
+  const select=x.el('history-arena'),list=x.el('matches'),status=x.el('history-status');
+  select.value='ice';x.responses.push(reply);await select.onchange();
+  assert.equal(x.profileReads(),1);
+  assert.equal(list.children.length,0);
+  assert.equal(select.disabled,true);
+  assert.match(status.textContent,/История скрыта/);
+  assert.match(x.el('profile-read-status').textContent,/Данные профиля пока скрыты/);
+  for(const id of ['profile','shop','history','account-settings'])assert.equal(x.el(id).hidden,true);
+  x.replace(x.account);
+  assert.equal(list.children.length,0,'unverified local change cannot repaint the previous projection');
+  await select.onchange();assert.equal(x.routeCalls.length,1);
+  x.newIdentity({id:9,recentMatches:recent(1,222)});
+  assert.equal(select.disabled,false);
+  assert.match(list.children[0].textContent,/^222/);
+ }
 });

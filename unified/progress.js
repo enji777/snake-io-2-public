@@ -7,6 +7,7 @@ const errors={
   try_later:'Слишком часто. Попробуй через минуту.',
 };
 let busy=false,accountId=null,parked=document.hidden,lastServerName='',nameFocusOnReturn=null;
+let pageParked=false;
 let nameNeedsReadback=false,questFocusOnReturn=null;
 let rewardNeedsReadback=null;
 let paintedQuests={accountId:null,signature:null,rows:new Map()};
@@ -26,6 +27,22 @@ async function api(path,body,signal){
   return data;
 }
 
+function paintProgressReset(progress){
+  const node=$('progress-reset-note');
+  if(!node)return; // Older cached markup still has the UTC hint.
+  const instant=progress?.resetsAt,day=progress?.day;
+  const parsedDay=typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)?Date.parse(day+'T00:00:00Z'):NaN;
+  let copy='Обновление в 00:00 UTC.';
+  if(Number.isSafeInteger(instant)&&Number.isFinite(parsedDay)&&instant===parsedDay+86400000&&
+     new Date(parsedDay).toISOString().slice(0,10)===day){
+    try{
+      const format=new Intl.DateTimeFormat('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+      copy='Следующее обновление по серверу: '+format.format(instant)+' (твоё местное время).';
+    }catch{/* Keep the UTC hint on older browsers. */}
+  }
+  if(node.textContent!==copy)node.textContent=copy;
+}
+
 function render(p,{submittedDraft}={}){
   const name=$('name'),draft=name.value;
   // Same-account reads and reward responses must not erase a local edit.
@@ -33,6 +50,7 @@ function render(p,{submittedDraft}={}){
   const keepDraft=accountId===p.accountId&&(submittedDraft===undefined?draft!==lastServerName:draft!==submittedDraft);
   accountId=p.accountId;
   $('login').hidden=true;$('content').hidden=parked;
+  paintProgressReset(p);
   $('level').textContent=p.level;
   $('balance').textContent=p.balance;
   const span=p.nextLevelXp-p.levelXp,done=p.xp-p.levelXp;
@@ -69,6 +87,18 @@ function render(p,{submittedDraft}={}){
   return rows;
 }
 
+function showProgressAccessBoundary(moveFocus){
+  needsRefresh=true;
+  const message=$('msg'),link=$('progress-access-link');
+  $('content').hidden=true;$('login').hidden=true;
+  const reopen=$('progress-reopen');if(reopen)reopen.hidden=true;
+  if(retry)retry.hidden=true;
+  if(link)link.hidden=false;
+  message.classList.remove('bad');
+  message.textContent='Доступ к стенду закончился. Снова открой вход по коду.';
+  if(moveFocus&&!document.hidden)(link??$('progress-title'))?.focus({preventScroll:true});
+}
+
 function showAccountBoundary(signedOut,moveFocus){
   accountId=null;needsRefresh=true;lastServerName='';nameFocusOnReturn=null;questFocusOnReturn=null;$('name').value='';
   nameNeedsReadback=false;rewardNeedsReadback=null;$('name-msg').textContent='';
@@ -77,6 +107,7 @@ function showAccountBoundary(signedOut,moveFocus){
   login.hidden=!signedOut;
   if(retry)retry.hidden=true;
   if(reopen)reopen.hidden=signedOut;
+  const access=$('progress-access-link');if(access)access.hidden=true;
   message.textContent=signedOut?'Сеанс закончился. Войди снова, чтобы продолжить.':
     'Аккаунт изменился. Открой прогресс заново, чтобы продолжить.';
   if(moveFocus&&!document.hidden)(signedOut?login.querySelector('a'):reopen??$('progress-title'))?.focus({preventScroll:true});
@@ -84,6 +115,7 @@ function showAccountBoundary(signedOut,moveFocus){
 
 function markProgressWrite(value){
   const content=$('content');
+  if(refreshDay)refreshDay.setAttribute('aria-disabled',String(value||loading));
   if(value)content.setAttribute('aria-busy','true');
   else content.removeAttribute('aria-busy');
   for(const button of content.querySelectorAll('#daily,#name-save,[data-progress-quest]')){
@@ -93,7 +125,7 @@ function markProgressWrite(value){
 }
 
 async function act(run,target=$('msg'),trigger=null,submittedDraft){
-  if(busy||loading||needsRefresh||parked||document.hidden)return;
+  if(busy||loading||needsRefresh||parked||pageParked||document.hidden||navigator.onLine===false)return;
   busy=true;markProgressWrite(true);
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
   const startedFocus=document.activeElement,expectedAccount=accountId;
@@ -115,7 +147,9 @@ async function act(run,target=$('msg'),trigger=null,submittedDraft){
     }
     target.textContent=target!==$('msg')?'Сохранено.':'';
   }catch(error){
-    if(error.status===401||error.message==='progress_account_changed'){
+    if(error.message==='staging_access_required'&&(error.status===401||error.status===403)){
+      showProgressAccessBoundary(document.activeElement===startedFocus);
+    }else if(error.status===401||error.message==='progress_account_changed'){
       showAccountBoundary(error.status===401,document.activeElement===startedFocus);
     }else if(!controller.signal.aborted&&error.status>=400&&error.status<500){
       target.textContent=errors[error.message]||'Не получилось. Попробуй ещё раз.';
@@ -155,7 +189,7 @@ function rewardReadbackText(reward,progress){
     'Награда за задание «'+quest.title+'» ещё не получена.';
 }
 
-const retry=$('progress-retry');
+const retry=$('progress-retry'),refreshDay=$('progress-refresh-day');
 const validProgress=p=>p&&Number.isSafeInteger(p.accountId)&&p.accountId>0&&
   ['xp','level','levelXp','nextLevelXp','balance'].every(key=>Number.isSafeInteger(p[key])&&p[key]>=0)&&
   p.nextLevelXp>p.levelXp&&(p.displayName==null||typeof p.displayName==='string')&&typeof p.daily?.claimed==='boolean'&&Number.isSafeInteger(p.daily.coins)&&
@@ -165,7 +199,8 @@ const validProgress=p=>p&&Number.isSafeInteger(p.accountId)&&p.accountId>0&&
 
 let loading=false,needsRefresh=false,progressRead=null;
 async function loadProgress(){
-  if(loading||busy)return;
+  if(pageParked||loading||busy)return;
+  if(navigator.onLine===false){parkOfflineProgress();return;}
   loading=true;
   const expectedAccount=accountId;
   const message=$('msg'),controller=new AbortController();
@@ -174,9 +209,12 @@ async function loadProgress(){
   progressRead=read;
   message.textContent='Загружаем прогресс…';message.classList.remove('bad');
   retry?.setAttribute('aria-disabled','true');
+  refreshDay?.setAttribute('aria-disabled','true');
   function recovered(text='',fallback=null){
-    const focused=retry&&document.activeElement===retry;
+    const link=$('progress-access-link'),active=document.activeElement;
+    const focused=(retry&&active===retry)||(link&&active===link);
     if(retry)retry.hidden=true;
+    if(link)link.hidden=true;
     message.textContent=text;
     if(focused&&!document.hidden)(fallback??$('progress-title'))?.focus({preventScroll:true});
   }
@@ -215,12 +253,19 @@ async function loadProgress(){
     }
   }catch(error){
     if(progressRead!==read||parked&&expectedAccount===null)return;
+    if(!controller.signal.aborted&&error.message==='staging_access_required'&&(error.status===401||error.status===403)){
+      const active=document.activeElement;
+      showProgressAccessBoundary($('content').contains(active)||active===retry);
+      return;
+    }
     if(!controller.signal.aborted&&(error.status===401||error.message==='progress_account_changed')){
-      if(needsRefresh){
-        showAccountBoundary(error.status===401,Boolean(retry&&document.activeElement===retry));
+      const access=$('progress-access-link');
+      if(expectedAccount!==null||needsRefresh&&access?.hidden!==false){
+        showAccountBoundary(error.status===401,Boolean((retry&&document.activeElement===retry)||
+          (refreshDay&&document.activeElement===refreshDay)||(access&&document.activeElement===access)));
         return;
       }
-      $('login').hidden=false;recovered();return;
+      needsRefresh=false;$('login').hidden=false;recovered('', $('login').querySelector('a'));return;
     }
     message.textContent=controller.signal.aborted?'Сервер долго не отвечает. Повтори загрузку.':
       'Не удалось загрузить прогресс. Повтори загрузку.';
@@ -229,7 +274,7 @@ async function loadProgress(){
   }finally{
     clearTimeout(timeout);
     if(progressRead===read){
-      progressRead=null;loading=false;retry?.removeAttribute('aria-disabled');
+      progressRead=null;loading=false;retry?.removeAttribute('aria-disabled');refreshDay?.removeAttribute('aria-disabled');
       resumeProgress();
     }
   }
@@ -245,6 +290,7 @@ function parkProgress(){
     const read=progressRead;
     progressRead=null;loading=false;clearTimeout(read.timeout);read.controller.abort();
     retry?.removeAttribute('aria-disabled');
+    refreshDay?.removeAttribute('aria-disabled');
   }
   if(accountId===null)return;
   const name=$('name'),active=document.activeElement;
@@ -258,7 +304,7 @@ function parkProgress(){
   $('content').hidden=true;
 }
 function resumeProgress(){
-  if(!parked||document.hidden||busy||loading)return;
+  if(pageParked||!parked||document.hidden||busy||loading||navigator.onLine===false)return;
   parked=false;
   if(accountId!==null)needsRefresh=true;
   void loadProgress();
@@ -269,11 +315,32 @@ document.addEventListener('focusin',event=>{
   questFocusOnReturn=null;
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)parkProgress();else resumeProgress();});
-addEventListener('pagehide',parkProgress);
-addEventListener('pageshow',event=>{if(event.persisted)resumeProgress();});
-// Recover only a failed read. Never retry a reward or name change here.
+addEventListener('pagehide',()=>{pageParked=true;parkProgress();});
+addEventListener('pageshow',event=>{
+  const wasParked=pageParked;
+  pageParked=false;
+  if(wasParked||event.persisted)resumeProgress();
+});
+function parkOfflineProgress(){
+  parkProgress();
+  if(retry&&!retry.hidden)retry.setAttribute('aria-disabled','true');
+  const message=$('msg');
+  message.classList.remove('bad');
+  message.textContent='Нет связи. Проверим прогресс после подключения.';
+}
+// Revalidate the account by reading, never replay a reward or name change.
+addEventListener('offline',parkOfflineProgress);
 addEventListener('online',()=>{
-  if(!document.hidden&&retry&&!retry.hidden)void loadProgress();
+  if(document.hidden)return;
+  if(parked)resumeProgress();
+  else if(retry&&!retry.hidden)void loadProgress();
 });
 retry?.addEventListener('click',()=>void loadProgress());
+if(refreshDay){
+  refreshDay.hidden=false;
+  refreshDay.addEventListener('click',()=>{
+    if(accountId===null||parked||document.hidden||$('content').hidden||navigator.onLine===false)return;
+    void loadProgress(); // Revalidate the day; never claim a reward.
+  });
+}
 void loadProgress();
