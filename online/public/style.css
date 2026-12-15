@@ -966,3 +966,36 @@ main:has(>#lobby:not([hidden]))>header>.tag{display:none}
   #join .arcade-hero{gap:7px;padding-block:10px}
   #join .arcade-modes-title{margin-block:5px -2px}
 }
+
+/* Arena presentation: two distinct place palettes, same controls and hitbox. */
+#game[data-arena=night]{--match-shell:#19243a;--match-surface:#243650;--match-edge:#70a99f;--match-bright:#a2ffdc;--match-clock:#ffde9a;--match-glow:#5edbc832}
+#game[data-arena=ice]{--match-shell:#1b2c52;--match-surface:#2e4c78;--match-edge:#7cbdd8;--match-bright:#c6f7ff;--match-clock:#e2f5ff;--match-glow:#96caff36}
+#game[data-arena] .game-top,
+#game[data-arena] .foot{
+  background-image:linear-gradient(112deg,var(--match-shell),var(--match-surface) 52%,var(--match-shell));
+  border-color:var(--match-edge);
+}
+#game[data-arena] .arena{
+  border-color:var(--match-edge);
+  box-shadow:0 10px 24px #080f1666, 0 0 14px var(--match-glow);
+}
+#game[data-arena] .round-bar{
+  background-image:linear-gradient(100deg,var(--match-shell),var(--match-surface));
+  border-color:var(--match-edge);
+}
+#game[data-arena] #round-clock{color:var(--match-clock);border-color:var(--match-edge)}
+#game[data-arena] #round-bar.closing #round-clock{color:#ffe6a3;background:#553538}
+#game[data-arena] .round-live-chip b{color:var(--match-bright)}
+#game[data-arena] .gameplay-power-badge{
+  background:#132b3a;border-color:var(--match-edge);
+  box-shadow:0 2px 6px #10192d80;
+}
+#game[data-arena] .gameplay-power-badge[data-power=speed]{
+  background:#3d293a;border-color:#ffc66d;color:#fff4d2;
+}
+#game[data-arena] .gameplay-power-badge[data-power=double]{
+  background:#164244;border-color:#82f4c8;color:#daffed;
+}
+@media (prefers-reduced-motion: reduce){
+  #game[data-arena] .arena,#game[data-arena] .gameplay-power-badge{box-shadow:none}
+}

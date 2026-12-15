@@ -4,7 +4,7 @@
     "name": "snake-io-2-local",
     "version": "0.1.0"
   },
-  "sourceId": "sha256:0845811b260b794c1f724d1c4a50cb952dfbf644a6dea7de464a89bea7ce64ca",
+  "sourceId": "sha256:db7885590b7209111e7bc4ec5860b64fcaa213d563b258b4826ded838f8f2f52",
   "node": {
     "minimum": ">=24",
     "pinned": "24.22.3"

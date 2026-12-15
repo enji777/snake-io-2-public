@@ -2,77 +2,98 @@ const TAU=Math.PI*2;
 const FX_MS=420, MAX_FX=8;
 const gems=['#ffd051','#ff75a9','#66e4ff','#b68aff','#aaf263'];
 const palettes={
-  night:{center:'#27856f',middle:'#236b73',edge:'#333d68',dot:'#a2e8c052',
-    mark:'#b9f4d653',rim:'#75eac8',rimShadow:'#203b51',landmark:'#806cc6'},
-  ice:{center:'#559fc6',middle:'#417cc0',edge:'#334c93',dot:'#c9f0ff66',
-    mark:'#e3f7ff6b',rim:'#a9eaff',rimShadow:'#263f79',landmark:'#4ecdc4'}
+  night:{center:'#246457',middle:'#274264',edge:'#3e285c',dot:'#a2e8c02d',
+    mark:'#a3f4bf4a',rim:'#89ffcd',rimShadow:'#15192e',corner:'#ffd187'},
+  ice:{center:'#427caa',middle:'#345a95',edge:'#273a74',dot:'#c9f0ff32',
+    mark:'#dcf5ff57',rim:'#8cecff',rimShadow:'#17274b',corner:'#dcfbff'}
 };
-function paintArenaTerrain(g,w,h,ice){
-  // Broad washes, not outlined obstacles. Baked into the static arena.
-  g.save();
-  if(ice){
-    g.beginPath();
-    g.moveTo(0,h*.10);g.lineTo(w*.37,h*.02);g.lineTo(w*.62,h*.23);
-    g.lineTo(w*.49,h*.40);g.lineTo(w*.17,h*.44);g.lineTo(0,h*.32);g.closePath();
-    g.fillStyle='#b8f4ff';g.globalAlpha=.13;g.fill();
-    g.beginPath();
-    g.moveTo(w*.44,h);g.lineTo(w*.64,h*.69);g.lineTo(w*.94,h*.52);
-    g.lineTo(w,h*.58);g.lineTo(w,h);g.closePath();
-    g.fillStyle='#8ccdfc';g.globalAlpha=.16;g.fill();
-  }else{
-    g.beginPath();
-    g.moveTo(0,h*.07);g.bezierCurveTo(w*.20,h*.02,w*.29,h*.31,w*.62,h*.25);
-    g.bezierCurveTo(w*.49,h*.51,w*.24,h*.40,0,h*.34);g.closePath();
-    g.fillStyle='#59e4ad';g.globalAlpha=.13;g.fill();
-    g.beginPath();
-    g.moveTo(w,h*.61);g.bezierCurveTo(w*.82,h*.62,w*.83,h*.84,w*.44,h*.86);
-    g.bezierCurveTo(w*.56,h*.98,w*.73,h*.91,w*.87,h);g.lineTo(w,h);g.closePath();
-    g.fillStyle='#c083ff';g.globalAlpha=.16;g.fill();
+function polygon(g,points){
+  g.beginPath();
+  points.forEach(([x,y],i)=>{if(i)g.lineTo(x,y);else g.moveTo(x,y);});
+  g.closePath();
+}
+function terrainWash(g,x,y,w,h,angle,color){
+  g.save();g.translate(x,y);g.rotate(angle);g.scale(w,h);
+  const c=g.createRadialGradient(0,0,0,0,0,1);
+  c.addColorStop(0,color);c.addColorStop(1,color.slice(0,7)+'00');
+  g.fillStyle=c;g.fillRect(-1,-1,2,2);g.restore();
+}
+function paintNightTerrain(g,w,h){
+  terrainWash(g,w*.14,h*.04,w*.70,h*.60,-.33,'#58efb746');
+  terrainWash(g,w*.79,h*.76,w*.77,h*.71,-.41,'#be5dff78');
+  terrainWash(g,w*.13,h*.94,w*.36,h*.30,.22,'#1ccbd143');
+  // Broad, open bands form a canopy map, not solid barriers.
+  for(let i=0;i<5;i++){
+    const shift=i*27;
+    g.beginPath();g.moveTo(-16,h*.16+shift);
+    g.bezierCurveTo(w*.18,h*.035+shift,w*.31,h*.28+shift,w*.60,h*.12+shift);
+    g.bezierCurveTo(w*.39,h*.36+shift,w*.23,h*.14+shift,-16,h*.24+shift);
+    g.closePath();g.fillStyle=i%2?'#2a8e7c24':'#8af6bd15';g.fill();
+    g.beginPath();g.moveTo(w+16,h*.68-shift);
+    g.bezierCurveTo(w*.82,h*.63-shift,w*.76,h*.99-shift,w*.43,h+shift*.2);
+    g.bezierCurveTo(w*.79,h*.90-shift,w*.81,h*.56-shift,w+16,h*.76-shift);
+    g.closePath();g.fillStyle=i%2?'#a16ae236':'#d69dff28';g.fill();
   }
-  g.restore();
+  g.lineWidth=1.6;g.strokeStyle='#90ffce54';g.beginPath();
+  for(let i=0;i<13;i++){
+    const sign=i%2?1:-1,x=w*(sign===1?.06:.94)+sign*(i%4)*19,y=h*(.12+i*.064);
+    g.moveTo(x-sign*13,y+10);g.quadraticCurveTo(x,y-12,x+sign*17,y-15);
+    g.moveTo(x,y-3);g.quadraticCurveTo(x-sign*5,y-12,x-sign*12,y-11);
+    g.moveTo(x+sign*6,y-8);g.quadraticCurveTo(x+sign*11,y+2,x+sign*17,y-2);
+  }
+  g.stroke();
+}
+function paintGlacierTerrain(g,w,h){
+  terrainWash(g,w*.36,h*.23,w*.64,h*.53,-.42,'#93ecff60');
+  terrainWash(g,w*.83,h*.77,w*.53,h*.49,.3,'#ba9bff4e');
+  terrainWash(g,w*.04,h*.94,w*.46,h*.36,.2,'#44e3ed51');
+  const shards=[
+    [[0,.09],[.28,0],[.47,.05],[.39,.27],[.18,.40],[0,.32]],
+    [[0,.09],[.16,.11],[.39,.27],[.18,.40],[0,.32]],
+    [[.16,.11],[.47,.05],[.39,.27]],
+    [[1,.49],[.84,.46],[.67,.67],[.74,.81],[.57,1],[1,1]],
+    [[1,.49],[.82,.64],[.74,.81],[1,1]],
+    [[.82,.64],[.74,.81],[.57,1],[.89,1]]
+  ];
+  const fills=['#a6f1ff35','#66bffb32','#e0f7ff2b','#819bff36','#aadfff2c','#a689f132'];
+  shards.forEach((shape,i)=>{
+    polygon(g,shape.map(([x,y])=>[x*w,y*h]));
+    g.fillStyle=fills[i];g.fill();
+  });
+  g.lineWidth=1.65;g.strokeStyle='#d9faff50';g.beginPath();
+  for(let i=0;i<9;i++){
+    const left=i<5,x=(left?.055:.785)*w+(i%3)*w*.04,y=h*(.12+i*.083),fl=left?1:-1;
+    g.moveTo(x-fl*18,y-5);g.lineTo(x,y);g.lineTo(x+fl*23,y-13);g.lineTo(x+fl*36,y-12);
+    g.moveTo(x,y);g.lineTo(x+fl*8,y+12);
+  }
+  g.stroke();
 }
 export function drawArena(g,w,h,arena){
   const ice=arena==='ice',tone=palettes[ice?'ice':'night'];
-  const light=g.createRadialGradient(w*.45,h*.45,35,w*.48,h*.50,Math.max(w,h)*.69);
+  const light=g.createRadialGradient(w*.49,h*.46,30,w*.48,h*.50,Math.max(w,h)*.70);
   light.addColorStop(0,tone.center);
   light.addColorStop(.58,tone.middle);
   light.addColorStop(1,tone.edge);
   g.fillStyle=light;g.fillRect(0,0,w,h);
-  paintArenaTerrain(g,w,h,ice);
-
-  // The decoration is baked once into the arena cache. It never indicates
-  // a barrier, hazard or interactive power-up; only the outer rim is solid.
-  g.fillStyle=tone.landmark;g.globalAlpha=.16;g.beginPath();
-  g.ellipse(w*.14,h*.12,w*.27,h*.17,-.36,0,TAU);
-  g.ellipse(w*.85,h*.89,w*.31,h*.15,-.31,0,TAU);
-  g.fill();g.globalAlpha=1;
+  if(ice)paintGlacierTerrain(g,w,h);else paintNightTerrain(g,w,h);
+  // Static art is baked into the cache. Nothing inside the outline is
+  // a physical boundary, hazard or interactive power-up.
   g.fillStyle=tone.dot;g.beginPath();
   for(let y=28;y<h;y+=48){
     for(let x=28;x<w;x+=48){
-      const size=((x+y)%5===0)?1.9:1.25;
+      const size=((x+y)%5===0)?1.7:1.04;
       g.moveTo(x+size,y);g.arc(x,y,size,0,TAU);
     }
   }
   g.fill();
-  g.lineWidth=1.5;g.strokeStyle=tone.mark;g.beginPath();
-  if(ice){
-    for(let i=0;i<24;i++){
-      const x=19+i*127%(w-58),y=18+i*89%(h-38);
-      g.moveTo(x,y);g.lineTo(x+14,y+3);g.lineTo(x+35,y+15);
-      g.moveTo(x+14,y+3);g.lineTo(x+24,y-6);
-    }
-  }else{
-    for(let i=0;i<25;i++){
-      const x=24+i*127%(w-58),y=24+i*97%(h-52);
-      g.moveTo(x-3,y);g.lineTo(x,y+3);g.lineTo(x+3,y-3);
-    }
-  }
-  g.stroke();
   g.lineWidth=8;g.strokeStyle=tone.rimShadow;g.strokeRect(4,4,w-8,h-8);
-  g.lineWidth=2.5;g.strokeStyle=tone.rim;g.strokeRect(5,5,w-10,h-10);
-  g.strokeStyle=ice?'#e4faff':'#ffe191';g.lineWidth=4;g.beginPath();
+  g.lineWidth=2;g.strokeStyle=tone.rim;g.strokeRect(5,5,w-10,h-10);
+  g.lineWidth=1;g.strokeStyle=tone.mark;g.strokeRect(12,12,w-24,h-24);
+  g.strokeStyle=tone.corner;g.lineWidth=4;g.beginPath();
   for(const [x,y,dx,dy] of [[6,6,1,1],[w-6,6,-1,1],[6,h-6,1,-1],[w-6,h-6,-1,-1]]){
-    g.moveTo(x+dx*30,y);g.lineTo(x,y);g.lineTo(x,y+dy*30);
+    g.moveTo(x+dx*40,y);g.lineTo(x+dx*10,y);g.lineTo(x,y+dy*10);g.lineTo(x,y+dy*40);
+    g.moveTo(x+dx*52,y);g.lineTo(x+dx*58,y);
+    g.moveTo(x,y+dy*52);g.lineTo(x,y+dy*58);
   }
   g.stroke();
 }
@@ -603,9 +624,13 @@ export function makeSpeedBoltIcon(document){
 export function drawGameplayPickup(g,{kind,x,y},view=null){
   if((kind!=='speed'&&kind!=='double')||effectOutside(view,x,y,22))return;
   g.save();
-  g.fillStyle='#192837';g.strokeStyle=kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=2.4;
-  g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
-  g.fillStyle=g.strokeStyle;
+  const speed=kind==='speed',accent=speed?'#ffdb75':'#b4ffe1';
+  const shield=speed?[[0,-19],[16,-9],[16,8],[0,19],[-16,8],[-16,-9]]:
+    [[-10,-15],[10,-15],[16,-8],[16,8],[10,15],[-10,15],[-16,8],[-16,-8]];
+  polygon(g,shield.map(([dx,dy])=>[x+dx,y+dy]));
+  g.lineWidth=5;g.strokeStyle='#151a34';g.stroke();
+  g.lineWidth=2;g.strokeStyle=accent;g.fillStyle=speed?'#332136':'#124549';g.fill();g.stroke();
+  g.fillStyle=accent;
   if(kind==='speed')paintSpeedBolt(g,x,y,9);
   else{
    g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';

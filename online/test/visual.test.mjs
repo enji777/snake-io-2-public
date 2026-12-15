@@ -245,7 +245,9 @@ test('speed uses the same bounded font-free silhouette on arena and minimap',()=
   fillText(label){texts.push(label);}};
  const speed={kind:'speed',x:50,y:50};
  drawGameplayPickup(g,speed);
- assert.equal(depth,0);assert.equal(trace.length,6);assert.deepEqual(texts,[]);
+ assert.equal(depth,0);assert.equal(trace.length,12);assert.deepEqual(texts,[]);
+ const clipped=trace.splice(0,6);
+ assert.deepEqual(clipped,[[50,31],[66,41],[66,58],[50,69],[34,58],[34,41]]);
  const arena=trace.splice(0,6).map(([x,y])=>[(x-50)/9,(y-50)/9]);
  drawEndlessMapPickups(g,{x:10,y:20,w:80,h:80,worldW:100,worldH:100},[speed]);
  assert.equal(depth,0);assert.equal(trace.length,6);assert.deepEqual(texts,[]);
@@ -271,6 +273,8 @@ test('the accessible power label can accompany one decorative vector built from 
  const actual=[],g={save(){},restore(){},beginPath(){},arc(){},fill(){},stroke(){},closePath(){},
   moveTo(x,y){actual.push([x/9,y/9]);},lineTo(x,y){actual.push([x/9,y/9]);}};
  drawGameplayPickup(g,{kind:'speed',x:0,y:0});
+ assert.equal(actual.length,12);
+ actual.splice(0,6); // Shell is drawn first; the following six points are the shared bolt.
  assert.equal(expected.length,actual.length);
  expected.forEach(([x,y],i)=>{
   assert.ok(Math.abs(x-actual[i][0])<1e-10);
