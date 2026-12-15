@@ -2,57 +2,104 @@ const TAU=Math.PI*2;
 const FX_MS=420, MAX_FX=8;
 const gems=['#ffd051','#ff75a9','#66e4ff','#b68aff','#aaf263'];
 const palettes={
-  night:{center:'#27856f',middle:'#236b73',edge:'#333d68',dot:'#a2e8c052',
-    mark:'#b9f4d653',rim:'#75eac8',rimShadow:'#203b51',landmark:'#806cc6'},
-  ice:{center:'#559fc6',middle:'#417cc0',edge:'#334c93',dot:'#c9f0ff66',
-    mark:'#e3f7ff6b',rim:'#a9eaff',rimShadow:'#263f79',landmark:'#4ecdc4'}
+  night:{center:'#246457',middle:'#274264',edge:'#3e285c',dot:'#a2e8c02d',
+    mark:'#a3f4bf4a',rim:'#89ffcd',rimShadow:'#15192e',corner:'#ffd187'},
+  ice:{center:'#427caa',middle:'#345a95',edge:'#273a74',dot:'#c9f0ff32',
+    mark:'#dcf5ff57',rim:'#8cecff',rimShadow:'#17274b',corner:'#dcfbff'}
 };
+function polygon(g,points){
+  g.beginPath();
+  points.forEach(([x,y],i)=>{if(i)g.lineTo(x,y);else g.moveTo(x,y);});
+  g.closePath();
+}
+function terrainWash(g,x,y,w,h,angle,color){
+  g.save();g.translate(x,y);g.rotate(angle);g.scale(w,h);
+  const c=g.createRadialGradient(0,0,0,0,0,1);
+  c.addColorStop(0,color);c.addColorStop(1,color.slice(0,7)+'00');
+  g.fillStyle=c;g.fillRect(-1,-1,2,2);g.restore();
+}
+function paintNightTerrain(g,w,h){
+  terrainWash(g,w*.14,h*.04,w*.70,h*.60,-.33,'#58efb746');
+  terrainWash(g,w*.79,h*.76,w*.77,h*.71,-.41,'#be5dff78');
+  terrainWash(g,w*.13,h*.94,w*.36,h*.30,.22,'#1ccbd143');
+  // Broad, open bands form a canopy map, not solid barriers.
+  for(let i=0;i<5;i++){
+    const shift=i*27;
+    g.beginPath();g.moveTo(-16,h*.16+shift);
+    g.bezierCurveTo(w*.18,h*.035+shift,w*.31,h*.28+shift,w*.60,h*.12+shift);
+    g.bezierCurveTo(w*.39,h*.36+shift,w*.23,h*.14+shift,-16,h*.24+shift);
+    g.closePath();g.fillStyle=i%2?'#2a8e7c24':'#8af6bd15';g.fill();
+    g.beginPath();g.moveTo(w+16,h*.68-shift);
+    g.bezierCurveTo(w*.82,h*.63-shift,w*.76,h*.99-shift,w*.43,h+shift*.2);
+    g.bezierCurveTo(w*.79,h*.90-shift,w*.81,h*.56-shift,w+16,h*.76-shift);
+    g.closePath();g.fillStyle=i%2?'#a16ae236':'#d69dff28';g.fill();
+  }
+  g.lineWidth=1.6;g.strokeStyle='#90ffce54';g.beginPath();
+  for(let i=0;i<13;i++){
+    const sign=i%2?1:-1,x=w*(sign===1?.06:.94)+sign*(i%4)*19,y=h*(.12+i*.064);
+    g.moveTo(x-sign*13,y+10);g.quadraticCurveTo(x,y-12,x+sign*17,y-15);
+    g.moveTo(x,y-3);g.quadraticCurveTo(x-sign*5,y-12,x-sign*12,y-11);
+    g.moveTo(x+sign*6,y-8);g.quadraticCurveTo(x+sign*11,y+2,x+sign*17,y-2);
+  }
+  g.stroke();
+}
+function paintGlacierTerrain(g,w,h){
+  terrainWash(g,w*.36,h*.23,w*.64,h*.53,-.42,'#93ecff60');
+  terrainWash(g,w*.83,h*.77,w*.53,h*.49,.3,'#ba9bff4e');
+  terrainWash(g,w*.04,h*.94,w*.46,h*.36,.2,'#44e3ed51');
+  const shards=[
+    [[0,.09],[.28,0],[.47,.05],[.39,.27],[.18,.40],[0,.32]],
+    [[0,.09],[.16,.11],[.39,.27],[.18,.40],[0,.32]],
+    [[.16,.11],[.47,.05],[.39,.27]],
+    [[1,.49],[.84,.46],[.67,.67],[.74,.81],[.57,1],[1,1]],
+    [[1,.49],[.82,.64],[.74,.81],[1,1]],
+    [[.82,.64],[.74,.81],[.57,1],[.89,1]]
+  ];
+  const fills=['#a6f1ff35','#66bffb32','#e0f7ff2b','#819bff36','#aadfff2c','#a689f132'];
+  shards.forEach((shape,i)=>{
+    polygon(g,shape.map(([x,y])=>[x*w,y*h]));
+    g.fillStyle=fills[i];g.fill();
+  });
+  g.lineWidth=1.65;g.strokeStyle='#d9faff50';g.beginPath();
+  for(let i=0;i<9;i++){
+    const left=i<5,x=(left?.055:.785)*w+(i%3)*w*.04,y=h*(.12+i*.083),fl=left?1:-1;
+    g.moveTo(x-fl*18,y-5);g.lineTo(x,y);g.lineTo(x+fl*23,y-13);g.lineTo(x+fl*36,y-12);
+    g.moveTo(x,y);g.lineTo(x+fl*8,y+12);
+  }
+  g.stroke();
+}
 export function drawArena(g,w,h,arena){
   const ice=arena==='ice',tone=palettes[ice?'ice':'night'];
-  const light=g.createRadialGradient(w*.45,h*.45,35,w*.48,h*.50,Math.max(w,h)*.69);
+  const light=g.createRadialGradient(w*.49,h*.46,30,w*.48,h*.50,Math.max(w,h)*.70);
   light.addColorStop(0,tone.center);
   light.addColorStop(.58,tone.middle);
   light.addColorStop(1,tone.edge);
   g.fillStyle=light;g.fillRect(0,0,w,h);
-
-  // The decoration is baked once into the arena cache. It never indicates
-  // a barrier, hazard or interactive power-up; only the outer rim is solid.
-  g.fillStyle=tone.landmark;g.globalAlpha=.16;g.beginPath();
-  g.ellipse(w*.14,h*.12,w*.27,h*.17,-.36,0,TAU);
-  g.ellipse(w*.85,h*.89,w*.31,h*.15,-.31,0,TAU);
-  g.fill();g.globalAlpha=1;
+  if(ice)paintGlacierTerrain(g,w,h);else paintNightTerrain(g,w,h);
+  // Static art is baked into the cache. Nothing inside the outline is
+  // a physical boundary, hazard or interactive power-up.
   g.fillStyle=tone.dot;g.beginPath();
   for(let y=28;y<h;y+=48){
     for(let x=28;x<w;x+=48){
-      const size=((x+y)%5===0)?1.9:1.25;
+      const size=((x+y)%5===0)?1.7:1.04;
       g.moveTo(x+size,y);g.arc(x,y,size,0,TAU);
     }
   }
   g.fill();
-  g.lineWidth=1.5;g.strokeStyle=tone.mark;g.beginPath();
-  if(ice){
-    for(let i=0;i<24;i++){
-      const x=19+i*127%(w-58),y=18+i*89%(h-38);
-      g.moveTo(x,y);g.lineTo(x+14,y+3);g.lineTo(x+35,y+15);
-      g.moveTo(x+14,y+3);g.lineTo(x+24,y-6);
-    }
-  }else{
-    for(let i=0;i<25;i++){
-      const x=24+i*127%(w-58),y=24+i*97%(h-52);
-      g.moveTo(x-3,y);g.lineTo(x,y+3);g.lineTo(x+3,y-3);
-    }
-  }
-  g.stroke();
   g.lineWidth=8;g.strokeStyle=tone.rimShadow;g.strokeRect(4,4,w-8,h-8);
-  g.lineWidth=2.5;g.strokeStyle=tone.rim;g.strokeRect(5,5,w-10,h-10);
-  g.strokeStyle=ice?'#e4faff':'#ffe191';g.lineWidth=4;g.beginPath();
+  g.lineWidth=2;g.strokeStyle=tone.rim;g.strokeRect(5,5,w-10,h-10);
+  g.lineWidth=1;g.strokeStyle=tone.mark;g.strokeRect(12,12,w-24,h-24);
+  g.strokeStyle=tone.corner;g.lineWidth=4;g.beginPath();
   for(const [x,y,dx,dy] of [[6,6,1,1],[w-6,6,-1,1],[6,h-6,1,-1],[w-6,h-6,-1,-1]]){
-    g.moveTo(x+dx*30,y);g.lineTo(x,y);g.lineTo(x,y+dy*30);
+    g.moveTo(x+dx*40,y);g.lineTo(x+dx*10,y);g.lineTo(x,y+dy*10);g.lineTo(x,y+dy*40);
+    g.moveTo(x+dx*52,y);g.lineTo(x+dx*58,y);
+    g.moveTo(x,y+dy*52);g.lineTo(x,y+dy*58);
   }
   g.stroke();
 }
-export function drawFood(g,food,w,h,tints=null){
-  g.clearRect(0,0,w,h);
+export function drawFood(g,food,w,h,tints=null,clear=true){
+  if(clear)g.clearRect(0,0,w,h);
+  if(!food.length)return;
   const byTint=Array.from({length:gems.length},()=>[]);
   // Build the shared silhouette and classify the pellets in one scan.
   // Bucket order and input order within each color preserve overlap pixels.
@@ -66,6 +113,7 @@ export function drawFood(g,food,w,h,tints=null){
   }
   g.fill();
   for(let i=0;i<gems.length;i++){
+    if(!byTint[i].length)continue;
     g.fillStyle=gems[i];g.beginPath();
     for(const [x,y] of byTint[i]){
       g.moveTo(x+5,y);g.arc(x,y,5,0,TAU);
@@ -78,20 +126,34 @@ export function drawFood(g,food,w,h,tints=null){
   }
   g.fill();
 }
+function wallImpactPoint(player,world){
+  const w=world?.width,h=world?.height,{x,y}=player;
+  if(![x,y,w,h].every(Number.isFinite)||w<32||h<32)return null;
+  const nearest=[[x,'left'],[w-x,'right'],[y,'top'],[h-y,'bottom']].reduce((a,b)=>a[0]<=b[0]?a:b);
+  if(nearest[0]>16)return null; // No usable wall location in an older frame.
+  const wall=nearest[1];
+  return {wall,x:wall==='left'?8:wall==='right'?w-8:Math.max(8,Math.min(w-8,x)),
+    y:wall==='top'?8:wall==='bottom'?h-8:Math.max(8,Math.min(h-8,y))};
+}
 // Record only server-confirmed alive → eliminated, not disappearance or round reset.
-export function collectImpacts(previous,players,now,reset=false){
+export function collectImpacts(previous,players,now,reset=false,world=null){
   if(reset)previous.clear();
   const next=new Map(), impacts=[];
   for(const p of players){
     if(previous.has(p.id)&&!p.alive){
       const last=previous.get(p.id);
-      impacts.push({x:last.x,y:last.y,color:last.color,at:now});
+      const wall=p.defeat==='wall'?wallImpactPoint(p,world):null;
+      impacts.push({x:last.x,y:last.y,color:last.color,at:now,...wall,
+        ...(p.defeat==='snake'?{bodyHit:true}:{})});
     }
     if(p.alive)next.set(p.id,p);
   }
   return {next,impacts:impacts.slice(-MAX_FX)};
 }
 const impactRays=Array.from({length:6},(_,i)=>[Math.cos(i*TAU/6),Math.sin(i*TAU/6)]);
+const wallImpactAngles=Object.freeze({left:0,right:Math.PI,top:Math.PI/2,bottom:-Math.PI/2});
+const wallImpactRays=Object.fromEntries(Object.entries(wallImpactAngles).map(([wall,angle])=>[wall,
+  [-1.25,-.68,0,.68,1.25].map(offset=>[Math.cos(angle+offset),Math.sin(angle+offset)])]));
 // Bounds include the longest ray, stroke cap and antialiasing margin.
 function effectOutside(view,x,y,pad){
   return view&&(x+pad<view.x||y+pad<view.y||x-pad>view.x+view.width||y-pad>view.y+view.height);
@@ -100,15 +162,21 @@ export function drawImpacts(g,effects,now,reduce,view=null){
   while(effects.length&&now-effects[0].at>=FX_MS)effects.shift();
   if(reduce||!effects.length)return;
   let drawing=false;
-  for(const {x,y,color,at} of effects){
+  for(const {x,y,color,at,wall,bodyHit} of effects){
     if(effectOutside(view,x,y,56))continue;
+    const direction=Object.prototype.hasOwnProperty.call(wallImpactAngles,wall)?wallImpactAngles[wall]:null;
+    const rays=direction===null?impactRays:wallImpactRays[wall];
     if(!drawing){g.save();g.lineCap='round';drawing=true;}
     const t=Math.max(0,(now-at)/FX_MS),r=9+t*32,fade=1-t;
-    g.globalAlpha=fade*.85;g.strokeStyle=color;g.lineWidth=2;g.beginPath();
-    g.arc(x,y,r,0,TAU);g.stroke();
+    g.globalAlpha=fade*.85;g.strokeStyle=direction===null?color:'#ffad42';g.lineWidth=2;g.beginPath();
+    if(direction===null)g.arc(x,y,r,0,TAU);
+    else g.arc(x,y,r,direction-Math.PI/2,direction+Math.PI/2);
+    g.stroke();
     g.globalAlpha=fade*.64;g.lineWidth=1.6;
+    if(direction!==null)g.strokeStyle='#ffe0a2';
+    else if(bodyHit)g.strokeStyle='#f6e8ff';
     g.beginPath();
-    for(const [dx,dy] of impactRays){
+    for(const [dx,dy] of rays){
       g.moveTo(x+dx*(r+3),y+dy*(r+3));
       g.lineTo(x+dx*(r+10),y+dy*(r+10));
     }
@@ -182,9 +250,53 @@ function drawBoostWake(g,x,y,dx,dy,arena,own){
   g.globalAlpha=.95;g.lineWidth=1.7;g.strokeStyle=tone.core;g.stroke();
   g.restore();
 }
-export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched},reduced){
+function drawQuietBoostCue(g,x,y,dx,dy,arena){
+  // A fixed mark communicates the same action without long wakes,
+  // flashing, timing or particles. The dark edge remains visible on Ice.
+  const tone=boostTones[arena==='ice'?'ice':'night'];
+  g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();
+  g.moveTo(x-dx*25+dy*5,y-dy*25-dx*5);
+  g.lineTo(x-dx*21,y-dy*21);
+  g.lineTo(x-dx*25-dy*5,y-dy*25+dx*5);
+  g.lineWidth=4.5;g.strokeStyle='#132437';g.stroke();
+  g.lineWidth=2;g.strokeStyle=tone.core;g.stroke();
+  g.restore();
+}
+const focusLabelCache=new WeakMap();
+export function drawFocusedSnakeLabel(g,head,label,view=null){
+  if(!label||(!head?.own&&!head?.watched)||!Number.isFinite(head.x)||!Number.isFinite(head.y))return false;
+  const max=120,font='bold 15px system-ui';
+  g.save();g.font=font;g.textAlign='center';g.textBaseline='alphabetic';
+  let cached=focusLabelCache.get(g);
+  if(!cached||cached.label!==label){
+    cached={label,width:Math.min(max,Math.ceil(g.measureText(label).width))};
+    focusLabelCache.set(g,cached);
+  }
+  const {x,y}=head;
+  let width=cached.width+14,left=x-width/2,top=y-41;
+  if(view&&Number.isFinite(view.x)&&Number.isFinite(view.y)&&view.width>=26&&view.height>=44){
+    // When the camera reaches an arena edge it cannot center the snake.
+    // Keep the label inside the camera; use the other side of a top-edge head.
+    const inset=3,minX=view.x+inset,minY=view.y+inset;
+    width=Math.min(width,view.width-inset*2);
+    left=Math.max(minX,Math.min(view.x+view.width-inset-width,x-width/2));
+    top=Math.max(minY,Math.min(view.y+view.height-inset-20,top<minY?y+20:top));
+  }
+  g.fillStyle='#132437';g.strokeStyle=head.watched?'#7dedff':'#ffdd8a';g.lineWidth=1.2;
+  g.beginPath();
+  if(typeof g.roundRect==='function')g.roundRect(left,top,width,20,5);
+  else g.rect(left,top,width,20);
+  g.fill();g.stroke();
+  g.fillStyle='#fff9eb';g.fillText(label,left+width/2,top+15,width<cached.width+14?width-14:max);g.restore();
+  return {left:left-1,top:top-1,right:left+width+1,bottom:top+21};
+}
+const spawnRingArcs=Array.from({length:4},(_,i)=>i*Math.PI/2+.24);
+export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched,spawnShield},reduced){
   const theta=heading||0,dx=Math.cos(theta),dy=Math.sin(theta);
-  if(boost&&!reduced)drawBoostWake(g,x,y,dx,dy,arena,own);
+  if(boost){
+    if(reduced)drawQuietBoostCue(g,x,y,dx,dy,arena);
+    else drawBoostWake(g,x,y,dx,dy,arena,own);
+  }
   g.fillStyle=color;g.strokeStyle='#25334c';g.lineWidth=2.4;
   g.beginPath();
   if(g.ellipse)g.ellipse(x,y,11.4,9.3,theta,0,TAU);else g.arc(x,y,10.5,0,TAU);
@@ -192,6 +304,17 @@ export function drawHead(g,{x,y,heading,color,own,shield,boost,arena,watched},re
   if(own||shield){
     g.strokeStyle=own?'#fff5b4':'#e0f7ff';g.lineWidth=own?1.9:1.3;
     g.beginPath();g.arc(x,y,13.2,0,TAU);g.stroke();
+  }
+  // The segmented aqua ring is a static state cue, not an animation.
+  // Keep the normal gold own-head identity ring underneath it.
+  if(own&&spawnShield===true){
+    const r=17.4;
+    g.strokeStyle='#7af7e7';g.lineWidth=1.7;g.beginPath();
+    for(const angle of spawnRingArcs){
+      g.moveTo(x+r*Math.cos(angle),y+r*Math.sin(angle));
+      g.arc(x,y,r,angle,angle+Math.PI/2-.48);
+    }
+    g.stroke();
   }
   if(watched){
     g.strokeStyle='#7dedff';g.lineWidth=1.6;
@@ -427,7 +550,7 @@ export function trainingEdge(own,width,height,previous=null){
  for(const edge of ['right','top','bottom'])if(distances[edge]<distances[near])near=edge;
  // A wider exit band prevents flashing across frames, and a small deadband
  // at corners keeps the direction stable when both walls are almost as close.
- const retained=Object.hasOwn(distances,previous)?distances[previous]:Infinity;
+ const retained=Object.prototype.hasOwnProperty.call(distances,previous)?distances[previous]:Infinity;
  if(retained<135&&retained<=distances[near]+16)return previous;
  if(Number.isFinite(retained)?distances[near]<135:distances[near]<=105)return near;
  return null;
@@ -471,13 +594,97 @@ export function makeTrailVisibility(){
  };
 }
 
+// Canvas text may pick different color emoji fonts even with the same
+// CSS. Draw the speed marker as geometry on the arena and minimap.
+const speedBoltPoints=[[.29,-1],[-.72,.21],[-.08,.21],[-.32,1],[.72,-.21],[.09,-.21]];
+const speedBoltSvgPoints=speedBoltPoints.map(pair=>pair.join(',')).join(' ');
+function paintSpeedBolt(g,x,y,unit){
+  g.beginPath();
+  const [firstX,firstY]=speedBoltPoints[0];
+  g.moveTo(x+unit*firstX,y+unit*firstY);
+  for(let i=1;i<speedBoltPoints.length;i++){
+    const [dx,dy]=speedBoltPoints[i];
+    g.lineTo(x+unit*dx,y+unit*dy);
+  }
+  g.closePath();g.fill();
+}
+export function makeSpeedBoltIcon(document){
+  if(typeof document?.createElementNS!=='function')return null;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  const polygon=document.createElementNS(ns,'polygon');
+  svg.setAttribute('viewBox','-1 -1.15 2 2.3');
+  svg.setAttribute('width','16');svg.setAttribute('height','16');
+  svg.setAttribute('focusable','false');
+  polygon.setAttribute('points',speedBoltSvgPoints);polygon.setAttribute('fill','currentColor');
+  svg.append(polygon);
+  return svg;
+}
+
 // Static silhouettes remain legible on both arenas at low effects.
 export function drawGameplayPickup(g,{kind,x,y},view=null){
   if((kind!=='speed'&&kind!=='double')||effectOutside(view,x,y,22))return;
   g.save();
-  g.fillStyle='#192837';g.strokeStyle=kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=2.4;
-  g.beginPath();g.arc(x,y,15,0,TAU);g.fill();g.stroke();
-  g.fillStyle=g.strokeStyle;g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
-  g.fillText(kind==='speed'?'⚡':'×2',x,y+1);
+  const speed=kind==='speed',accent=speed?'#ffdb75':'#b4ffe1';
+  const shield=speed?[[0,-19],[16,-9],[16,8],[0,19],[-16,8],[-16,-9]]:
+    [[-10,-15],[10,-15],[16,-8],[16,8],[10,15],[-10,15],[-16,8],[-16,-8]];
+  polygon(g,shield.map(([dx,dy])=>[x+dx,y+dy]));
+  g.lineWidth=5;g.strokeStyle='#151a34';g.stroke();
+  g.lineWidth=2;g.strokeStyle=accent;g.fillStyle=speed?'#332136':'#124549';g.fill();g.stroke();
+  g.fillStyle=accent;
+  if(kind==='speed')paintSpeedBolt(g,x,y,9);
+  else{
+   g.font='bold 15px system-ui';g.textAlign='center';g.textBaseline='middle';
+   g.fillText('×2',x,y+1);
+  }
   g.restore();
+}
+
+
+// Own snake only: short colored arcs distinguish a collected power from
+// manual boost, without changing its outline or hiding its shield.
+export function drawGameplayPowerAura(g,head,player,at,quiet=false){
+ const speed=Number.isSafeInteger(player?.speedMs)&&player.speedMs>0;
+ const double=Number.isSafeInteger(player?.doubleMs)&&player.doubleMs>0;
+ if((!speed&&!double)||!Number.isFinite(head?.x)||!Number.isFinite(head?.y))return;
+ const angle=Number.isFinite(head.heading)?head.heading:0;
+ const sway=quiet||!Number.isFinite(at)?0:.17*Math.sin(at/170);
+ g.save();g.globalAlpha=.88;g.lineCap='round';g.lineWidth=2.2;
+ if(speed){
+  g.strokeStyle='#ffde82';g.beginPath();g.arc(head.x,head.y,18,angle-.84+sway,angle+.84+sway);g.stroke();
+ }
+ if(double){
+  g.strokeStyle='#b8f9c5';g.beginPath();g.arc(head.x,head.y,21,angle+Math.PI-.9-sway,angle+Math.PI+.9-sway);g.stroke();
+ }
+ g.restore();
+}
+
+// Read-only markers for the Endless map, using the existing pickup shapes.
+export function drawEndlessMapPickups(g,map,bonuses){
+ const {x,y,w,h,worldW,worldH}=map??{};
+ if(!g||!Array.isArray(bonuses)||!bonuses.length||
+    ![x,y,w,h,worldW,worldH].every(Number.isFinite)||w<24||h<24||worldW<=0||worldH<=0)return;
+ const inset=7;
+ let drawn=0;
+ for(let i=0;i<bonuses.length&&i<8;i++){
+  const bonus=bonuses[i];
+  const {kind,x:px,y:py}=bonus??{};
+  if((kind!=='magnet'&&kind!=='speed'&&kind!=='double')||
+     !Number.isFinite(px)||!Number.isFinite(py)||px<0||py<0||px>worldW||py>worldH)continue;
+  const mx=x+Math.min(w-inset,Math.max(inset,px/worldW*w));
+  const my=y+Math.min(h-inset,Math.max(inset,py/worldH*h));
+  g.save();g.globalAlpha=1;
+  g.fillStyle='#192837';g.strokeStyle=kind==='magnet'?mapMagnet:kind==='speed'?'#ffde82':'#b8f9c5';g.lineWidth=1;
+  g.beginPath();g.arc(mx,my,5.5,0,TAU);g.fill();g.stroke();
+  if(kind==='magnet')mapPickupIcon(g,mx,my,false);
+  else{
+   g.fillStyle=g.strokeStyle;
+   if(kind==='speed')paintSpeedBolt(g,mx,my,4);
+   else{
+    g.font='bold 8px system-ui';g.textAlign='center';g.textBaseline='middle';
+    g.fillText('×2',mx,my+.5,10);
+   }
+  }
+  g.restore();
+  if(++drawn===2)break;
+ }
 }

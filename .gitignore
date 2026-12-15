@@ -5,3 +5,7 @@ node_modules/
 .env
 /data/
 /data-tournament/
+
+# Local Python QA bytecode
+__pycache__/
+*.py[cod]

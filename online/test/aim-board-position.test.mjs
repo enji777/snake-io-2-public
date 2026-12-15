@@ -13,7 +13,7 @@ function rig({viewport={left:10,top:100,width:390,height:450},
  const commands=[],handlers=new Map(),captures=[];
  let rectReads=0,current=live;
  const scope={
-  gameInputPageActive:()=>true,touchAimMarker:null,
+  online:true,roundPlaying:()=>true,gameInputPageActive:()=>true,touchAimMarker:null,
   session:{id:'me'},spectateView:null,snapshot:{players:[{id:'me',alive:true,...head}]},
   canvas:{
    getBoundingClientRect(){rectReads++;return current;},

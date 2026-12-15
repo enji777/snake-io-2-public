@@ -60,3 +60,27 @@ test('duplicate room codes stay unresolved even if a third conflicting copy foll
  assert.deepEqual(Array.from(messy.rows),[b,c]);
  assert.equal(messy.partial,true);
 });
+
+test('password-only availability preserves title, arena and mode filters',()=>{
+ const locked={...open,mode:'timed',arena:'ice',locked:true};
+ assert.equal(matches(locked,'елки','locked','timed','ice'),true);
+ for(const row of [{...locked,locked:false},{...locked,phase:'busy',canQueueNext:true},{...locked,players:locked.capacity}]){
+  assert.equal(matches(row,'елки','locked','timed','ice'),false);
+ }
+ assert.equal(matches(locked,'другая','locked','timed','ice'),false);
+ assert.equal(matches(locked,'елки','locked','sandbox','ice'),false);
+ assert.equal(matches(locked,'елки','locked','timed','night'),false);
+});
+
+test('running filter separates known countdown and settlement from play, without losing the next-round queue',()=>{
+ const base={...open,mode:'timed',arena:'ice',phase:'busy',canQueueNext:true};
+ assert.equal(matches(base,'елки','busy','timed','ice'),true,'legacy busy remains visible');
+ assert.equal(matches({...base,roundStage:'playing'},'елки','busy','timed','ice'),true);
+ for(const roundStage of ['starting','finishing']){
+  const row={...base,roundStage};
+  assert.equal(matches(row,'елки','busy','timed','ice'),false);
+  assert.equal(matches(row,'елки','all','timed','ice'),true);
+  assert.equal(matches(row,'елки','next','timed','ice'),true);
+ }
+ assert.equal(matches({...base,phase:'joinable',roundStage:'playing'},'','busy'),false);
+});

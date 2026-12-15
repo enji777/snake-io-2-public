@@ -1,0 +1,31 @@
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+
+const game=new URL('../../online/game.mjs',import.meta.url).href;
+const sha='9ca63ab05eb2fa4f239c60333410ce3f15a8f8c37e75770158b39b0c9c981081';
+const anchor='    const idx=room.food.findIndex(f=>d2(f,p)<13**2);';
+registerHooks({load(url,ctx,next){
+ if(url!==game)return next(url,ctx);
+ const source=readFileSync(new URL(url)),js=source.toString('utf8');
+ if(createHash('sha256').update(source).digest('hex')!==sha||!js.includes(anchor)||
+    js.indexOf(anchor)!==js.lastIndexOf(anchor))throw Error('boost_fixture_source_changed');
+ // Seed one pellet centrally. The normal pickup, spending, input, and
+ // snapshot code proves actual boost exhaustion; no fake score or frame.
+ return {format:'module',source:js.replace(anchor,
+  `    if(!p.bot&&!room.testMassSeeded){
+      room.testMassSeeded=true;room.food.length=0;
+      p.x=world.width*.38;p.y=world.height*.26;p.heading=p.turn=p.spin=0;p.travel=0;
+      p.body=Array.from({length:12},(_,i)=>({x:p.x-i*6,y:p.y}));
+      addFood(room,p.x,p.y);
+    }
+`+anchor),
+  shortCircuit:true};
+}});
+const {makePublicBeta}=await import('../../deploy/public-beta.mjs');
+const app=makePublicBeta({secure:false});
+process.once('SIGTERM',()=>void app.stop());
+app.listen(0,'127.0.0.1');
+await once(app,'listening');
+console.log(JSON.stringify({origin:'http://127.0.0.1:'+app.address().port}));

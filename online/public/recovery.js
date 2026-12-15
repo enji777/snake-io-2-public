@@ -1,6 +1,15 @@
 export const SNAPSHOT_TIMEOUT_MS=6000;
 export const RECOVERY_WINDOW_MS=65000;
 
+// Some browsers have AbortController but no static AbortSignal.timeout.
+// Never turn those short requests into unbounded requests.
+export function requestTimeoutSignal(ms,{native=globalThis.AbortSignal,later=setTimeout}={}){
+  if(typeof native?.timeout==='function')return native.timeout(ms);
+  const controller=new AbortController();
+  later(()=>controller.abort(),ms);
+  return controller.signal;
+}
+
 export function retryWait(failures,elapsed,windowMs=RECOVERY_WINDOW_MS){
   const remaining=windowMs-Math.max(0,elapsed);
   if(remaining<=0)return null;
@@ -54,7 +63,7 @@ export function makeLinkQuality(){
         return warning;
       }
       while(confirmations.length&&now-confirmations[0].at>windowMs)confirmations.shift();
-      if(confirmations.length&&now-confirmations.at(-1).at<spacingMs)return warning;
+      if(confirmations.length&&now-confirmations[confirmations.length-1].at<spacingMs)return warning;
       const qualifies=warning?ms<=recoverMs:ms>=warnMs;
       confirmations.push({at:now,qualifies});
       if(confirmations.length>5)confirmations.shift();

@@ -6,7 +6,7 @@ import select
 import subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(os.environ.get('QA_ROOT',Path(__file__).resolve().parents[2]))
 NODE="""import {makePublicBeta} from './deploy/public-beta.mjs';
  const app=makePublicBeta({secure:false,gameplayV2:true});
  app.listen(0,'127.0.0.1',()=>console.log(app.address().port));
@@ -62,7 +62,31 @@ def check(browser,origin,width):
         boost=page.locator('#boost')
         expect(boost).to_have_text('Нужна масса')
         expect(boost).to_be_disabled()
-        page.locator('#board').focus()
+        board=page.locator('#board')
+        board.focus()
+        page.evaluate('''() => {
+            window.addEventListener('keydown',e=>{
+              if(e.isTrusted&&e.code==='Space')browserProof.spaces.push({
+                cancelled:e.defaultPrevented,
+                target:e.target.id,
+                disabled:document.getElementById('boost').disabled,
+                score:browserProof.player?.score
+              });
+            });
+            browserProof.spaces=[];
+        }''')
+        page.locator('#scores').focus()
+        page.keyboard.press('Space')
+        board.focus()
+        sent_boost=[]
+        page.on('request',lambda r:sent_boost.append(r.post_data_json) if
+            r.method=='POST' and r.url.endswith('/input') and r.post_data_json.get('boost') is True else None)
+        page.keyboard.press('Space')
+        scope,active=page.evaluate('browserProof.spaces')
+        assert scope['target']=='scores' and not scope['cancelled'],scope
+        assert active['target']=='board' and active['score']==0 and active['disabled'],active
+        assert active['cancelled'],'Space on the active zero-mass board fell through to browser scrolling'
+        assert sent_boost==[]
         def turn(resp):
             if not resp.url.endswith('/input') or resp.request.method!='POST':return False
             data=resp.request.post_data_json
@@ -75,7 +99,7 @@ def check(browser,origin,width):
         assert proof['alive'] and proof['score']==0 and proof['disabled'],proof
         page.wait_for_function('q=>browserProof.player?.ack>=q&&Math.abs(browserProof.player.turn+Math.PI/2)<.01',arg=seq)
         assert not errors,errors
-        return dict(engine=browser.version,width=width,realZeroMass=True,acceptedNonBoostTurn=True)
+        return dict(engine=browser.version,width=width,realZeroMass=True,acceptedNonBoostTurn=True,boardSpaceConsumed=True,hudSpaceUnchanged=True,noBoostPOST=True)
     finally:
         context.close()
 

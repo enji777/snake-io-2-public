@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {nextSpectator,pickSpectator} from '../public/motion.js';
+import {nextSpectator,previousSpectator,pickSpectator} from '../public/motion.js';
 
 test('spectator view keeps its live target and prefers living people after replacement',()=>{
  const bob={id:'bob',alive:true,x:10,y:15,score:4},amy={...bob,id:'amy'};
@@ -23,4 +23,8 @@ test('manual spectator cycling uses stable IDs, skips dead/invalid views and wra
  assert.equal(nextSpectator(candidates,'e'),a);
  assert.equal(nextSpectator([a],'a'),null);
  assert.equal(nextSpectator(null,'a'),null);
+ assert.equal(previousSpectator(candidates,'a'),e);
+ assert.equal(previousSpectator([...candidates].reverse(),'c'),a);
+ assert.equal(previousSpectator(candidates,'e'),c);
+ assert.equal(previousSpectator([a],'a'),null);
 });

@@ -27,7 +27,7 @@ export function createAudioEvents(){
      !Array.isArray(snapshot.players))return empty;
   const round=snapshot.round??null;
   if(round===null?session.mode==='timed':session.mode==='sandbox'||
-     !nonnegativeInt(round.number)||!Object.hasOwn(phases,round.phase))return empty;
+     !nonnegativeInt(round.number)||!Object.prototype.hasOwnProperty.call(phases,round.phase))return empty;
   const number=round?.number??null,phase=round?.phase??null;
   const sameSeat=previous&&previous.room===room&&previous.id===id;
   const last=sameSeat&&(previous.number===null)===(number===null)?previous:null;

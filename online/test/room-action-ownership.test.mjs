@@ -1,10 +1,11 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const client=await readFile(new URL('../public/client.js',import.meta.url),'utf8');
-const code=client.slice(client.indexOf('let roomRefreshOffer='),client.indexOf('async function exitRoom('));
+const code=client.slice(client.indexOf('let roomRefreshOffer='),client.indexOf('function exitRoom('));
 
 function fixture(){
  const buttons=Object.fromEntries(['round-start','respawn','leave','status'].map(id=>[id,{disabled:false,textContent:'В сети',attrs:new Map(),
@@ -15,7 +16,7 @@ function fixture(){
  buttons['room-refresh-client']={hidden:true,disabled:false,addEventListener(_type,fn){clickRefresh=fn;}};
  const navigations=[];
 
- const scope={AbortSignal,session:old,roomActionFlights:new Map(),document:{activeElement:buttons.respawn},angle:1,pose:{},online:true,deviceControlsUnavailable:()=>false,snapshot:{round:{phase:'waiting',number:1}},gameInputPageActive:()=>true,location:{reload(){navigations.push('reload');}},
+ const scope={AbortSignal,requestTimeoutSignal,session:old,roomActionFlights:new Map(),document:{activeElement:buttons.respawn},angle:1,pose:{},online:true,deviceControlsUnavailable:()=>false,snapshot:{round:{phase:'waiting',number:1}},gameInputPageActive:()=>true,location:{reload(){navigations.push('reload');}},
   $:id=>buttons[id],auth:()=>({}),admissionProtocol:{},refreshHint:'refresh',drainHint:'drain',errors:{},
   endpoint:(seat,verb)=>seat.room+'/'+verb,focusArena:()=>events.push('focus'),
   clearGameInput:()=>events.push('reset'),sendControl:()=>events.push('input'),state:x=>notes.push(x),

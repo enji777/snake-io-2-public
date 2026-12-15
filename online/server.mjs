@@ -58,9 +58,9 @@ import {cleanNick,nickAllowed} from './nick-filter.mjs';
 import {renderLobbyHelp} from './lobby-help.mjs';
 import {makePinnedStockUi,ownsLocalUiRequest} from './stock-ui-bundle.mjs';
 import {makeStaticEncoder} from './static-encoding.mjs';
+const guestIndex=readFileSync(new URL('./public/index.html',import.meta.url),'utf8');
 const assets=new Map([['/','index.html'],['/style.css','style.css'],['/client.js','client.js'],['/motion.js','motion.js'],['/visual.js','visual.js'],['/recovery.js','recovery.js'],['/skins.js','skins.js'],['/peer-timeline.js','peer-timeline.js'],['/audio.js','audio.js'],['/audio-events.js','audio-events.js'],['/training-lesson.js','training-lesson.js']].map(([url,file])=>{
- const source=readFileSync(new URL('./public/'+file,import.meta.url));
- return [url,url==='/'?Buffer.from(renderLobbyHelp(source.toString('utf8'))):source];
+ return [url,url==='/'?Buffer.from(renderLobbyHelp(guestIndex)):readFileSync(new URL('./public/'+file,import.meta.url))];
 }));
 const types={'/':'text/html; charset=utf-8','/style.css':'text/css; charset=utf-8','/client.js':'text/javascript; charset=utf-8','/motion.js':'text/javascript; charset=utf-8','/visual.js':'text/javascript; charset=utf-8','/recovery.js':'text/javascript; charset=utf-8','/skins.js':'text/javascript; charset=utf-8','/peer-timeline.js':'text/javascript; charset=utf-8','/audio.js':'text/javascript; charset=utf-8','/audio-events.js':'text/javascript; charset=utf-8','/training-lesson.js':'text/javascript; charset=utf-8'};
 const seatView=(room,p)=>({room:room.code,id:p.id,token:p.token,seq:p.seq,mode:room.round?'timed':'sandbox',
@@ -107,7 +107,9 @@ export function readOwnedRoundDiagnostics(server){
 }
 
 export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120000,quickLeaseMs=15000,quickBotFillMs=0,gameplayV2=false,roundOptions,handleExtra,matchAccounts,secureResumeCookies=false,resumeOrigin,privateSnapshotWireV2=false,privateSnapshotWireV3=false,privateReadiness=false,readinessAuthorityAvailable,privateRoundDiagnostics=false,privateWideTraining=false,stagedWideTrainingRequest,localPinnedUi=false,localStaticGzip=false}={},ownedStageConfig){
-  const staticEncoder=localStaticGzip===true&&!localPinnedUi?makeStaticEncoder([...assets].map(([path,body])=>[path,body,types[path]])):null;
+  const guestPage=Number.isFinite(quickBotFillMs)&&quickBotFillMs>0?
+   Buffer.from(renderLobbyHelp(guestIndex,'guest',{quickBotFillMs})):assets.get('/');
+  const staticEncoder=localStaticGzip===true&&!localPinnedUi?makeStaticEncoder([...assets].map(([path,body])=>[path,path==='/'?guestPage:body,types[path]])):null;
   const rooms=new Map(),resStreams=new Set(),joinLimits=new Map();
   const quickAdmissions=makeQuickAdmissions(),roomPasswords=makeRoomPasswords();
   const originFor=req=>resumeOrigin||((secureResumeCookies?'https':'http')+'://'+req.headers.host);
@@ -116,7 +118,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
   const privateWireEnabled=privateSnapshotWireV2===true||privateSnapshotWireV3===true;
   if(localPinnedUi&&(localPinnedUi!==true||ownedStageConfig||privateWireEnabled||privateWideTraining||stagedWideTrainingRequest||secureResumeCookies||handleExtra))
    throw Error('pinned_ui_requires_owned_stock_server');
-  const pinned=localPinnedUi?makePinnedStockUi(assets.get('/')):null;
+  const pinned=localPinnedUi?makePinnedStockUi(guestPage):null;
   const wideTrainingRequest=req=>ownedWideTrainingRequest(req,privateWideTraining)||stagedWideTrainingRequest?.(req)===true;
   const labAssets=privateWireEnabled||nativeCompact?makeCompactLabAssets(assets.get('/client.js'),privateSnapshotWireV2===true,privateSnapshotWireV3===true||!!nativeCompact):null;
   let draining,stopping=false,unconfirmedStarts=0;
@@ -144,7 +146,7 @@ export function makeServer({maxRooms=32,maxPlayers=8,sessionMs=60000,emptyMs=120
         const body=assets.get(asset);
         res.writeHead(200,{'Content-Type':types[asset]});
         return res.end(asset==='/'?(pinned&&ownsLocalUiRequest(req)?pinned.html:
-          compactLabPage(body,req,url,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req))):body);
+          compactLabPage(guestPage,req,url,privateSnapshotWireV2,privateSnapshotWireV3,nativeCompact?.(req))):body);
       }
       if(req.method==='GET'&&labAssets?.has(asset)&&(privateWireRequest(req,privateWireEnabled)||req.url===asset&&nativeCompact?.(req))){
         res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(labAssets.get(asset));

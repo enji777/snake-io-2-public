@@ -14,5 +14,5 @@ snow:Object.freeze({name:'Снег',color:'#eef6ff',price:160})
 });
 export const CATALOG=Object.freeze(Object.entries(skins).map(([id,skin])=>Object.freeze({id,...skin})));
 export function skinFor(id){
- return typeof id==='string'&&Object.hasOwn(skins,id)?skins[id]:null;
+ return typeof id==='string'&&Object.prototype.hasOwnProperty.call(skins,id)?skins[id]:null;
 }

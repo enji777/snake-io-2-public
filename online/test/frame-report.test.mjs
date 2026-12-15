@@ -35,9 +35,9 @@ test('gap report counts only opted-in living training and serializes no identifi
  const seat={id:'PrivateSeat',training:true,quick:false};
  const snapshot={round:{phase:'active'},players:[{id:seat.id,alive:true,nick:'PrivateName'}]};
  const context={preferences:{frameDetail:true},session:seat,snapshot,lastFrameWindow:'Окно',
-  lastFrameReport:'',framePauseCount:1,framePauseMax:800};
+  lastFrameReport:'',recentFrameWindows:[],framePauseCount:1,framePauseMax:800};
  const c=runInNewContext(js.slice(js.indexOf('let trainingFeedGapCount='),js.indexOf('const trainingWireCounts='))+
-  js.slice(js.indexOf('function updateLocalFrameReport('),js.indexOf('function trainingAckLabel('))+
+  js.slice(js.indexOf('function recentFrameWindowSummary('),js.indexOf('function trainingAckLabel('))+
   '\n({recordTrainingFeedGap,updateLocalFrameReport})',context);
  c.updateLocalFrameReport();
  assert.doesNotMatch(context.lastFrameReport,/Паузы без принятого/);
@@ -57,14 +57,20 @@ test('a clamped buffer does not make different CSS size, density or effects comp
  const compare=runInNewContext(js.slice(js.indexOf('function sameFrameTimingContext('),a)+'\nsameFrameTimingContext');
  const b={width:1024,height:740};
  const c={width:710,height:370,bufferW:1024,bufferH:740,density:3,quiet:false,light:false,compactPortrait:false};
- const args=[710,370,b,3,false,false,false];
+ const args=[710,370,b,3,false,false,false,'landscape','off'];
+ c.orientation='landscape';c.minimap='off';
  assert.equal(compare(c,...args),true);
- for(const [index,value] of [[0,711],[1,371],[2,{...b,height:741}],[3,4],[4,true],[5,true],[6,true]]){
+ for(const [index,value] of [[0,711],[1,371],[2,{...b,height:741}],[3,4],[4,true],[5,true],[6,true],[7,'portrait'],[8,'always']]){
   const next=args.slice();next[index]=value;
   assert.equal(compare(c,...next),false);
  }
  const text=report({p95:17,fps:59},{width:710,height:370},b,3,false,true);
  assert.match(text,/Эффекты: уменьшены/);
+ const tagged=report({p95:17,fps:59},{width:710,height:370},b,3,false,true,'',c);
+ assert.match(tagged,/Ориентация страницы: горизонтальная/);
+ assert.match(tagged,/Мини-карта: выключена/);
+ const rejected=report({p95:17,fps:59},{width:710,height:370},b,3,false,true,'',{orientation:'Private',minimap:'Secret'});
+ assert.doesNotMatch(rejected,/Private|Secret|Ориентация страницы|Мини-карта/);
 });
 
 test('the report uses the actual backing size on each axis and counts slow intervals out of the window',()=>{
@@ -96,4 +102,20 @@ test('timing report cadence ranges are optional, internally consistent, and not 
  assert.match(text,/Это не частота экрана/);
  for(const invalid of [{between7And10:-1},{between15And19:156},{between7And10:'20'},{intervals:0},{between7And10:undefined}])
   assert.doesNotMatch(report({...sample,...invalid},rect,buffer,3,false,false),/Интервалы браузера/);
+});
+
+test('recent evidence uses at most three matching completed windows and only numeric fields',()=>{
+ const f=runInNewContext(js.slice(js.indexOf('function appendFrameWindow('),js.indexOf('function updateLocalFrameReport('))+
+  '\n({appendFrameWindow,recentFrameWindowSummary})');
+ let records=[];
+ const sample={fps:119,p95:9,intervals:356,over50:1,room:'DoNotPrint'};
+ for(const fps of [115,116,117,118,119])records=f.appendFrameWindow(records,'one','one',{...sample,fps});
+ assert.equal(records.length,3);
+ assert.deepEqual(Array.from(records,r=>r.fps),[117,118,119]);
+ assert.match(f.recentFrameWindowSummary(records),/Окно 3: 119 кадров/);
+ assert.doesNotMatch(f.recentFrameWindowSummary(records),/DoNotPrint|115 кадров/);
+ assert.equal(f.appendFrameWindow(records,'one','one',{...sample,over50:400}),null);
+ records=f.appendFrameWindow(records,'one','two',sample);
+ assert.equal(records.length,1);
+ assert.equal(f.recentFrameWindowSummary(records),'');
 });

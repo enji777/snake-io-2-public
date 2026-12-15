@@ -10,9 +10,9 @@ function slice(start,end){
 }
 function bridge({initialSerial=1,wide=true}={}){
  const scope={
-  session:{id:'local',training:wide,wideTraining:wide},s:{},watchSeen:0,states:[],controls:0,now:100,
+  session:{id:'local',training:wide,wideTraining:wide},s:{id:'local'},watchSeen:0,states:[],controls:0,now:100,
   performance:{now(){return scope.now;}},document:{hidden:false},wideTraining(s){return s.training&&s.wideTraining;},
-  online:true,snapshot:null,latestAt:0,retryCount:2,recoveringAt:70,pose:{x:4},view:{x:4},frames:[],peerTimeline:{reset(){},observe(){}},
+  online:true,angle:0,authoritativeAim:(_,fallback)=>fallback,snapshot:null,latestAt:0,retryCount:2,recoveringAt:70,pose:{x:4},view:{x:4},frames:[],peerTimeline:{reset(){},observe(){}},
   foodBursts:[],collectFoodBursts(){return [];},priorAlive:new Map(),impactRound:'',impacts:[],collectImpacts(){return {next:new Map(),impacts:[]};},
   paintTrainingLesson(){},paintTrainingPowers(){},lastAck:0,inputSent:new Map(),responseMs:null,displayedAt:0,
   foodLayer:null,foodAt:null,queueArenaFrame(){},watch:{seen(){scope.watchSeen++;}},state(s){scope.states.push(s);},markBrowserSnapshot(){},awaitingNetworkSnapshot:false,pendingFeedBaseline:null,feedFrameAdvances:()=>true,syncRoomActionButtons(){},
@@ -23,7 +23,7 @@ function bridge({initialSerial=1,wide=true}={}){
  const state=runInNewContext(
   slice('let portalRound=null','function paintPortalJump(')+
   slice('function setFrame(','function updateFps(')+
-  (js.includes('  const markAccepted=')?slice('  const markAccepted=', '  let pendingProof='):'')+
+  (js.includes('  const markAccepted=')?slice('  let idleFeedTimer=', '  let pendingProof='):'')+
   `
   function handle(obj){
     let audioFrame=null,audioRestored=false,linkAck=null;
@@ -33,7 +33,7 @@ function bridge({initialSerial=1,wide=true}={}){
     return {online,retryCount,recoveringAt,audioRestore:audioRestored,tracked:portalSerial,notice:portalArrival,snapshotTick:snapshot?.tick};
   }
   ({handle, clearPortalVisual});`,scope);
- const send=(serial,tick)=>state.handle({tick,round:{number:4,phase:'active'},food:[],players:[{id:'local',alive:true,portalSerial:serial,x:560,y:430}]});
+ const send=(serial,tick,alive=true)=>state.handle({tick,round:{number:4,phase:'active'},food:[],players:[{id:'local',alive,portalSerial:serial,x:560,y:430}]});
  send(initialSerial,11);
  state.clearPortalVisual();
  scope.watchSeen=0;scope.states.length=0;scope.controls=0;scope.online=false;scope.retryCount=2;scope.recoveringAt=70;
@@ -85,4 +85,11 @@ test('first accepted ordinary snapshot retains existing restoration semantics',(
  assert.deepEqual(scope.states,['В сети']);
  assert.equal(scope.restoredClock,1);
  assert.equal(scope.controls,1);
+});
+
+test('restoring the stream as a defeated seat does not send controls',()=>{
+ const {scope,send}=bridge({wide:false,initialSerial:0});
+ assert.equal(send(0,20,false).online,true);
+ assert.equal(scope.watchSeen,1);
+ assert.equal(scope.controls,0);
 });

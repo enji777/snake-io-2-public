@@ -30,7 +30,7 @@ function validRound(r,training){
 function validTaggedRendererFrame(frame,expectedMode){
  if(!['night','ice'].includes(frame.arena)||!boolean(frame.training)||!record(frame.world)||
     !dimension(frame.world.width)||!dimension(frame.world.height))return false;
- const hasRound=Object.hasOwn(frame,'round');
+ const hasRound=Object.prototype.hasOwnProperty.call(frame,'round');
  if((expectedMode==='timed'&&!hasRound)||(expectedMode==='sandbox'&&hasRound))return false;
  if(hasRound&&!validRound(frame.round,frame.training))return false;
  const {width,height}=frame.world;
@@ -57,7 +57,7 @@ export function createSnapshotWireSelection(format=COMPACT_SNAPSHOT_V2){
   decodeData(text,expectedMode){
    try{
     const frame=JSON.parse(text);
-    const tagged=record(frame)&&Object.hasOwn(frame,'wire');
+    const tagged=record(frame)&&Object.prototype.hasOwnProperty.call(frame,'wire');
     if(!offer&&tagged)throw new RangeError('unexpected_snapshot_wire');
     const decoded=decode(frame);
     if(!counter(decoded.tick)||!Array.isArray(decoded.food)||

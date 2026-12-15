@@ -401,3 +401,26 @@ test('a missing music API or failing scheduler does not retry per frame or disab
  assert.equal(missing.audio.cue('countdown'),true);
  missing.audio.dispose();
 });
+
+test('a later gesture retries a stalled resume without replay or unbounded native calls',async()=>{
+ let now=0;
+ const {context,audio,built,tasks}=fixture(new FakeContext(),{clock:()=>now});
+ const old=Promise.withResolvers(),fresh=Promise.withResolvers();
+ context.resume=()=>[old,fresh][context.resumeCalls++].promise;
+ const first=audio.unlock(mouse);
+ now=1499;assert.equal(audio.unlock(touch),first);
+ now=1500;const second=audio.unlock(touch);
+ assert.notEqual(first,second);
+ now=5000;assert.equal(audio.unlock(mouse),second);
+ assert.equal(context.resumeCalls,2);
+ assert.equal(built(),1);
+ context.state='running';
+ old.resolve();assert.equal(await first,false);
+ assert.equal(tasks.pending(),0,'superseded attempt did not start preparing sound');
+ fresh.resolve();assert.equal(await second,true);
+ assert.equal(tasks.pending(),1);
+ assert.equal(context.oscillators.length,0);
+ assert.equal(audio.cue('food'),true);
+ assert.equal(context.oscillators.length,1);
+ audio.dispose();
+});

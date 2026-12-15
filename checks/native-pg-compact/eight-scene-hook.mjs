@@ -6,10 +6,9 @@ import {registerHooks} from 'node:module';
 export const longAudit={steps:0,lastBodies:0};
 const game=new URL('../../online/game.mjs',import.meta.url).href;
 const fixture=new URL('../native-pg-compact-benchmark/long-scene-108.mjs',import.meta.url).href;
-// Review against the previous pin: only addPlayer gained an optional
-// deferred-spawn branch for queued seats. The fixed eight starts normally;
-// the physics entrypoint and frozen geometry fixture are unchanged.
-const stamp='3a90c47cd48c704b9e49cc6388b609a347b7f8679773cbe5cff497e5191619aa';
+// Reviewed against the served game: spawn and Endless pickup changes
+// are outside the ordinary timed orbit. Keep both fixture pins strict.
+const stamp='9ca63ab05eb2fa4f239c60333410ce3f15a8f8c37e75770158b39b0c9c981081';
 const sceneStamp='e3ce0464b54870cc0c9c11ccedd25a73d33dd2b1506620d9d354fd136d0fe92c';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const anchor='export function step(room,dt=1/25,now=Date.now()){';

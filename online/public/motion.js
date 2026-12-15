@@ -1,4 +1,4 @@
-export const TRAINING_REPORT_MOTION_BUILD='ac0df24fc7686f53';
+export const TRAINING_REPORT_MOTION_BUILD='10a394bf826d64ec';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
 export const TURN_SPEED=9.6;
 export const BASE_SPEED=132, BOOST_MULTIPLIER=1.55;
@@ -110,7 +110,7 @@ export function makeFrameTimingMeter(){
    else if(ms>=7&&ms<=10)between7And10++;
    else if(ms>=15&&ms<=19)between15And19++;
   }
-  const result={p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:Math.ceil(durations.at(-1)),
+  const result={p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:Math.ceil(durations[durations.length-1]),
    over50,intervals:durations.length,fps:Math.round(durations.length*1000/(now-start)),between7And10,between15And19};
   durations.length=0;start=now;
   return result;
@@ -131,7 +131,7 @@ export function makeTrainingAckMeter(){
   summary(){
    if(!count)return null;
    const sorted=samples.slice(0,count).sort(),q=fraction=>Math.ceil(sorted[Math.ceil(fraction*count)-1]);
-   return {count,p50:q(.5),p95:q(.95),max:Math.ceil(sorted.at(-1))};
+   return {count,p50:q(.5),p95:q(.95),max:Math.ceil(sorted[sorted.length-1])};
   }
  };
 }
@@ -226,13 +226,16 @@ export function pickSpectator(players,previousId){
 
 
 // Keep the switch order stable even if scores or snapshot order change.
-export function nextSpectator(players,currentId){
+export function nextSpectator(players,currentId){return cycleSpectator(players,currentId,false);}
+export function previousSpectator(players,currentId){return cycleSpectator(players,currentId,true);}
+function cycleSpectator(players,currentId,reverse){
+ const before=(a,b)=>reverse?a>b:a<b;
  if(!Array.isArray(players)||typeof currentId!=='string')return null;
  let first=null,next=null;
  for(const p of players){
   if(!spectatorCandidate(p)||p.id===currentId)continue;
-  if(!first||p.id<first.id)first=p;
-  if(p.id>currentId&&(!next||p.id<next.id))next=p;
+  if(!first||before(p.id,first.id))first=p;
+  if(before(currentId,p.id)&&(!next||before(p.id,next.id)))next=p;
  }
  return next??first;
 }
@@ -270,11 +273,18 @@ export function nearestTrainingTarget(player,world,mask,bonuses,portals){
 export function gameplayBoost(frame,player,pressed){
   return frame?.rules==='v2' ? Number(player?.speedMs)>0||(pressed&&Number(player?.score)>=1) : Boolean(pressed);
 }
+const v2Powers=[['magnet','magnetMs','Магнит','∪'],['speed','speedMs','Скорость','⚡'],['double','doubleMs','Еда ×2','×2']];
+export function gameplayPowerStates(frame,player){
+  if(frame?.rules!=='v2'||player?.alive!==true||frame.round&&frame.round.phase!=='active')return [];
+  const active=[];
+  for(const [kind,key,label,icon] of v2Powers){
+    const ms=player[key];
+    if(Number.isSafeInteger(ms)&&ms>0)active.push({kind,label,icon,seconds:Math.ceil(ms/1000)});
+  }
+  return active;
+}
 export function gameplayPowers(frame,player){
-  if(frame?.rules!=='v2'||!player?.alive)return [];
-  return [['magnetMs','Магнит'],['speedMs','Скорость'],['doubleMs','Еда ×2']]
-    .filter(([key])=>Number.isSafeInteger(player[key])&&player[key]>0)
-    .map(([key,label])=>label+' '+Math.ceil(player[key]/1000)+' с');
+  return gameplayPowerStates(frame,player).map(({label,seconds})=>label+' '+seconds+' с');
 }
 export function gameplayFeed(frame){
   if(frame?.rules!=='v2'||!Array.isArray(frame.feed)||!Number.isSafeInteger(frame.tick)||
@@ -291,3 +301,24 @@ export function gameplayFeed(frame){
   return [...items.values()].slice(-4);
 }
 export function gameplayZoom(bodyLength){return 1-.2*clamp((bodyLength-12)/144,0,1);}
+
+// One hint for the closest off-screen pickup, in world coordinates. No
+// predictions or other information beyond the server's visible minimap.
+export function offscreenBonusHint(bonuses,view,world,head){
+ if(!Array.isArray(bonuses)||!view||!world||!head||
+    ![view.x,view.y,view.width,view.height,world.width,world.height,head.x,head.y].every(Number.isFinite)||
+    view.width<=0||view.height<=0||world.width<=0||world.height<=0)return null;
+ const eligible=new Set(['magnet','speed','double']);
+ const pad=17,right=view.x+view.width,bottom=view.y+view.height;
+ let result=null,nearest=Infinity;
+ for(let i=0;i<Math.min(8,bonuses.length);i++){
+  const {kind,x,y}=bonuses[i]??{};
+  if(!eligible.has(kind)||!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>world.width||y>world.height||
+     (x>=view.x-pad&&x<=right+pad&&y>=view.y-pad&&y<=bottom+pad))continue;
+  const dx=x-head.x,dy=y-head.y,d=dx*dx+dy*dy;
+  if(d<=0||d>=nearest)continue;
+  nearest=d;
+  result={kind,sector:(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8};
+ }
+ return result;
+}

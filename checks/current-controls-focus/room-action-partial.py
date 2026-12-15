@@ -23,7 +23,7 @@ def start(browser,origin,baseline):
         expect(status).to_contain_text('Нет ответа на запуск')
         expect(p.locator('#round-start-cue')).to_have_text(status.inner_text(),timeout=650)
         expect(p.locator('#round-start-cue')).to_be_visible()
-        expect(button).to_have_accessible_description(status.inner_text())
+        expect(button).to_have_accessible_description('Подключены: 2 из 2. '+status.inner_text())
         p.unroute(path)
         p.route(path,lambda route:route.fulfill(status=503,json={'error':'server_draining'}))
         with p.expect_response(lambda r:r.url==path):p.keyboard.press("Enter")
@@ -77,12 +77,22 @@ def respawn(browser,origin,baseline):
         expect(button).to_be_focused()
         assert not p.evaluate('qaControls.frame.self.alive')
         p.unroute(path)
+        for status_code,error,message in [
+            (429,'respawn_rate','Слишком быстро. Подожди секунду перед повтором.'),
+            (409,'already_alive','Змейка уже вернулась. Жду обновления арены.'),
+        ]:
+            p.route(path,lambda route:route.fulfill(status=status_code,json={'error':error}))
+            with p.expect_response(lambda r:r.url==path):p.keyboard.press("Enter")
+            expect(p.locator('#respawn-cue')).to_have_text(message)
+            expect(button).to_be_focused()
+            assert p.evaluate('qaControls.frame.self.alive') is False
+            p.unroute(path)
         p.keyboard.press("Enter")
         p.wait_for_function('()=>qaControls.frame?.self?.alive===true',timeout=4500)
         expect(status).to_have_text('В сети')
         expect(p.locator('#board')).to_be_focused()
         expect(p.locator('#respawn-cue')).to_be_hidden()
-        assert posts==['POST','POST','POST'] and events==['room']
+        assert posts==['POST']*5 and events==['room']
         return {'partialRespawnExplained':True,'respawnRefusedExplained':True,'explicitKeyboardRetryRestoredSameSeat':True}
 
 if __name__=='__main__':

@@ -17,6 +17,7 @@ def check(browser,origin,baseline):
         badge=page.locator('#shell-account-status')
         expect(identity).to_have_text('SummaryPilot')
         expect(balance).to_have_text('100 монет')
+        page.locator('input[name=nick]').fill('Пилот Ночи')
         path=origin+'/api/account/me'
         page.route(path,lambda route:route.fulfill(status=200,json={}))
         page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -27,7 +28,7 @@ def check(browser,origin,baseline):
         expect(badge).to_contain_text('временно недоступен')
         expect(identity).to_have_text('SummaryPilot')
         expect(balance).to_have_text('100 монет')
-        expect(page.locator('input[name=nick]')).to_have_value('SummaryPilot')
+        expect(page.locator('input[name=nick]')).to_have_value('Пилот Ночи')
         page.unroute(path)
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(badge).to_be_empty()

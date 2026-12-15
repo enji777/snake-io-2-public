@@ -237,12 +237,14 @@ test('embedded profile sends only a same-origin change signal and preserves purc
  const verifyGateReads=async()=>{
   gate=false;window.dispatchEvent(new Event('focus'));await idle();
   assert.equal(nodes.get('profile-access-link').hidden,true);
+  assert.equal(nodes.get('profile').hidden,false);
  };
  buy().onclick();
  expireOn='preflight';await accept();
  assert.equal(purchaseIds.length,7,'failed profile preflight never starts a purchase');
  assert.equal(nodes.get('profile-access-link').hidden,false);
  assert.match(nodes.get('status').textContent,/код доступа/);
+ for(const id of ['profile','shop','history','account-settings','auth'])assert.equal(nodes.get(id).hidden,true);
  await verifyGateReads();
  buy().onclick();
  const beforeDenied=meCalls;
@@ -275,7 +277,10 @@ test('embedded profile sends only a same-origin change signal and preserves purc
  const sound={data:{type:'snake-skin-purchased'},targetOrigin:'http://local.invalid'};
  const sounds=messages.filter(message=>message.data.type==='snake-skin-purchased');
  assert.deepEqual(sounds,[sound],'only a newly applied purchase can make a sound, never a recovered replay');
- for(const message of messages)assert.deepEqual(message,message.data.type===sound.data.type?sound:signal,
+ const boundary={...signal,data:{...signal.data,scopeChanged:true}};
+ assert.ok(messages.some(message=>message.data.scopeChanged===true),'confirmed identity boundaries invalidate the outer shell');
+ for(const message of messages)assert.deepEqual(message,
+  message.data.type===sound.data.type?sound:message.data.scopeChanged===true?boundary:signal,
   'notifications contain no account, cookie or balance data');
 });
 

@@ -50,7 +50,8 @@ if __name__=='__main__':
     with sync_playwright() as pw,app() as origin:
         rows=[]
         for kind in os.getenv('QA_ENGINES','chromium,webkit').split(','):
-            opts={'executable_path':os.environ['CHROMIUM']} if kind=='chromium' else {}
+            path=os.environ.get('CHROMIUM' if kind=='chromium' else 'QA_WEBKIT')
+            opts={'executable_path':path} if path else {}
             with getattr(pw,kind).launch(**opts) as browser:
                 page=browser.new_page()
                 page.goto(origin+'/',wait_until='domcontentloaded')

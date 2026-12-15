@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {makePublicBeta} from '../deploy/public-beta.mjs';
 import {makeStaging,digest} from '../staging/render.mjs';
 
@@ -33,5 +36,31 @@ test('existing closed entrypoint exposes no guest leaderboard before or after ga
  const get=path=>fetch(base+path,{headers:{cookie}});
  assert.equal((await get('/api/account/leaderboard')).status,404);
  assert.equal((await get('/leaderboard')).status,404);
- assert.doesNotMatch(await (await get('/')).text(),/<a href="\/leaderboard">/);
+ const closedHome=await (await get('/')).text();
+ assert.doesNotMatch(closedHome,/<a href="\/leaderboard">/);
+ assert.doesNotMatch(closedHome,/Это может случиться и без обновления игры\./);
+});
+
+test('the open beta explains restarts without implying loss in durable or closed builds',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'snake-public-notice-'));
+ let durable;
+ try{
+  const memory=await boot(t,makePublicBeta({secure:false}));
+  durable=makePublicBeta({secure:false,dbPath:join(root,'local.sqlite')});
+  durable.listen(0,'127.0.0.1');await once(durable,'listening');
+  const persisted='http://127.0.0.1:'+durable.address().port;
+  for(const [path,phrase] of [['/','id="temporary-accounts"'],['/profile','id="temporary-profile-warning"'],['/progress','id="beta-storage-note"'],['/leaderboard','id="beta-storage-note"']]){
+   const ephemeral=await fetch(memory+path),persistent=await fetch(persisted+path);
+   assert.equal(ephemeral.status,200);assert.equal(persistent.status,200);
+   const html=await ephemeral.text();
+   assert.ok(html.includes(phrase));
+   assert.match(html,/Это может случиться и без обновления игры\./);
+   const durableHtml=await persistent.text();
+   assert.ok(!durableHtml.includes(phrase));
+   assert.doesNotMatch(durableHtml,/Это может случиться и без обновления игры\./);
+  }
+ }finally{
+  await durable?.stop();
+  await rm(root,{force:true,recursive:true});
+ }
 });

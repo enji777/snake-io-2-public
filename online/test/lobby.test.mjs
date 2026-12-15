@@ -1,3 +1,4 @@
+import {requestTimeoutSignal} from '../public/recovery.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -30,8 +31,8 @@ function lobby(code='',arena='ice',failure={status:400,error:'test'},query='',fi
   client.slice(client.indexOf('const terminalMessages='),client.indexOf("$('lobby-access').onclick"))+
   client.slice(client.indexOf('let joiningRoom=false;'),client.indexOf('async function connect(s)'))+
   '\n({joinRoom,checkingRoom(state){selectedDirectoryCode=form.elements.room.value;checkingListedSelection=state;syncArenaOption();}})',
-  {form,$,params,history,location,document,paintTrainingLobbyRecord(){},lessonEntry:$('lesson-enter'),wideEntry:null,wideChallengeEntry:null,session:null,lobbyTrigger:null,
-   URL,AbortController,setTimeout,clearTimeout,...fixture,
+  {form,$,params,history,location,document,paintTrainingLobbyRecord(){},lessonEntry:$('lesson-enter'),wideEntry:null,wideChallengeEntry:null,session:null,lobbyTrigger:null,measuredTraining:null,
+   URL,AbortController,setTimeout,clearTimeout,navigator:{onLine:true},...fixture,
    fetch:async(url,req)=>{
     calls.push({url,...JSON.parse(req.body)});
     return fixture.fetch?fixture.fetch(url,req):{ok:false,status:failure.status,json:async()=>({error:failure.error})};
@@ -107,11 +108,13 @@ test('quick match rematch submits the quick intent rather than creating a regula
  const intents=[];
  let resetRoomActions;
  const ctxScope={$,document:{hidden:false},session:{quick:true},online:true,deviceControlsUnavailable:()=>false,snapshot:{round:{phase:'finished'}},roomActionFlights:new Map(),
-  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,
+  quickPageParked:false,quickTrainingFlight:null,quickRematchFlight:null,AbortSignal,requestTimeoutSignal,
+  navigator:{onLine:true},gameInputPageActive:()=>true,
   endpoint:()=>'/old/leave',auth:()=>({}),
   fetch:async()=>({status:200,headers:{get:()=> 'application/json'},json:async()=>({ok:true})}),
   returnToLobby:()=>{resetRoomActions();ctxScope.session=null;},joinRoom:async intent=>intents.push(intent)};
- resetRoomActions=runInNewContext(client.slice(client.indexOf('async function requeueFinishedQuick('),client.indexOf("$('respawn').onclick"))+'\nresetRoomActions',ctxScope);
+ const continuation=client.slice(client.indexOf('function cancelQuickContinuation()'),client.indexOf('function confirmedSoloQuick('));
+ resetRoomActions=runInNewContext(continuation+client.slice(client.indexOf('async function requeueFinishedQuick('),client.indexOf("$('respawn').onclick"))+'\nresetRoomActions',ctxScope);
  await $('round-start').onclick();
  assert.deepEqual(intents,['quick']);assert.equal($('round-start').disabled,false);
  assert.equal($('round-start').attrs.has('aria-disabled'),false);
@@ -182,7 +185,7 @@ test('slow admission announces once, stops waiting and does not replay a pending
 
 test('ambiguous Quick confirmation remains labeled with its original arena when choosing another',async()=>{
  const x=lobby('','ice',undefined,'',{
-  crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,
+  crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,requestTimeoutSignal,
   setTimeout:()=>1,clearTimeout(){},
   fetch:async(url)=>url==='/room'?{ok:true,status:201,json:async()=>null}:
     {ok:false,status:404,json:async()=>({error:'not_found'})}
@@ -194,6 +197,28 @@ test('ambiguous Quick confirmation remains labeled with its original arena when 
  await x.$('check-quick-admission').onclick();
  assert.deepEqual(x.calls,[{url:'/room',nick:'',code:'',mode:'quick',arena:'ice'},{url:'/quick-admission'}]);
  assert.equal(x.form.elements.arena.value,'night');
+});
+
+test('known offline admission preserves a previously unconfirmed Quick request without replaying either POST',async()=>{
+ const navigator={onLine:true};
+ const x=lobby('','ice',undefined,'',{
+  navigator,crypto:{getRandomValues:array=>array.fill(3)},btoa,performance,AbortSignal,requestTimeoutSignal,
+  setTimeout:()=>1,clearTimeout(){},
+  fetch:async(url)=>url==='/room'?{ok:true,status:201,json:async()=>null}:
+    {ok:false,status:404,json:async()=>({error:'not_found'})}
+ });
+ await x.joinRoom('quick');
+ navigator.onLine=false;
+ await x.joinRoom('quick');
+ await x.joinRoom('training');
+ await x.joinRoom('regular');
+ await x.$('check-quick-admission').onclick();
+ assert.deepEqual(x.calls,[{url:'/room',nick:'',code:'',mode:'quick',arena:'ice'}]);
+ assert.match(x.$('lobby-status').textContent,/Запрос не отправлен/);
+ assert.equal(x.$('check-quick-admission').hidden,false);
+ navigator.onLine=true;
+ await x.$('check-quick-admission').onclick();
+ assert.deepEqual(x.calls.map(row=>row.url),['/room','/quick-admission']);
 });
 
 test('training and Quick handoffs use the arena of the prior seat',async()=>{
@@ -245,8 +270,18 @@ test('selected room waits for an online fresh list and never auto-joins',async()
  assert.match(x.$('friend-code-note').textContent,/Нет связи/);
  await x.joinRoom('regular');
  assert.equal(x.calls.length,0);
+ x.$('room-directory').open=false;
+ x.checkingRoom(true);
+ assert.match(x.$('friend-code-note').textContent,/Проверь комнату перед входом/);
+ await x.joinRoom('regular');
+ assert.equal(x.calls.length,0);
+ x.$('room-directory').open=true;
  x.checkingRoom(true);
  assert.match(x.$('friend-code-note').textContent,/Проверяю комнату/);
+ await x.joinRoom('regular');
+ assert.equal(x.calls.length,0);
+ x.checkingRoom('unconfirmed');
+ assert.match(x.$('friend-code-note').textContent,/Не удалось подтвердить комнату/);
  await x.joinRoom('regular');
  assert.equal(x.calls.length,0);
  x.checkingRoom(false);

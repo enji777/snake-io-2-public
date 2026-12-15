@@ -1,18 +1,23 @@
 import {skinFor} from './skins.js';
+import * as recovery from './recovery.js';
+const requestTimeoutSignal=recovery.requestTimeoutSignal??(ms=>AbortSignal.timeout(ms));
 
 // Request versions prevent an old guest/profile read from undoing a later login/logout.
 export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
   let version=0;
-  return async function refresh(){
+  async function refresh(signal=requestTimeoutSignal(6000)){
     const request=++version;
     try{
-      const response=await fetch('/api/account/me',{cache:'no-store',signal:AbortSignal.timeout(6000),
+      const response=await fetch('/api/account/me',{cache:'no-store',signal,
         ...(usePublicNames?{headers:{'X-Snake-Profile-Display-Name':'1'}}:{})});
-      if(response.status===401){
+      if(response.status===401||response.status===403){
         if(request!==version)return;
         const body=await response.json().catch(()=>null);
         if(request!==version)return;
         if(body?.error==='staging_access_required')throw Error('staging_access_required');
+        // A proxy error can also be 401. Only the game's explicit response
+        // confirms expiry; a malformed reply must not replace the identity.
+        if(response.status!==401||body?.error!=='login_required')throw Error('profile_unconfirmed');
         paint(null);return;
       }
       if(!response.ok)throw Error('profile_unavailable');
@@ -24,13 +29,17 @@ export function makeProfileReader({fetch,paint,failed,usePublicNames=false}){
          !Number.isSafeInteger(user.balance)||user.balance<0)throw Error('profile_unconfirmed');
       paint(user);
     }catch(error){if(request===version)failed(error);}
-  };
+  }
+  refresh.invalidate=()=>{version++;};
+  return refresh;
 }
 
 export function mountShell({document,window,fetch}){
   const $=id=>document.getElementById(id);
   const profile=$('shell-profile'),classic=$('shell-classic');
   const profileFrame=$('shell-profile-frame'),classicFrame=$('shell-classic-frame');
+  const profileNetworkNote=profile.querySelector?.('[data-profile-network-note]');
+  let deferredProfileUrl=null;
   const accountButton=$('shell-account-button'),classicButton=$('shell-classic-button');
   const skinsEntry=$('arcade-skins'), profileEntry=$('arcade-profile');
   const cover=skinsEntry?$('arcade-hero'):null,equipped=skinsEntry?$('arcade-equipped'):null;
@@ -51,7 +60,8 @@ export function mountShell({document,window,fetch}){
   const canOpenProfile=()=>!lobby.hidden||!results.hidden;
   // Do not poll private history while the profile is inaccessible. Gameplay
   // continues on its own stream; the first visible lobby or final reads again.
-  const canReadProfile=()=>document.visibilityState==='visible'&&canOpenProfile();
+  const connected=()=>window.navigator?.onLine!==false;
+  const canReadProfile=()=>document.visibilityState==='visible'&&canOpenProfile()&&connected();
   const nick=$('join').elements.nick;
   let suggestedNick=null;
   nick.addEventListener('input',()=>{suggestedNick=null;});
@@ -68,18 +78,26 @@ export function mountShell({document,window,fetch}){
   const canOpenGuestNext=()=>!profileGateExpired&&identityKnown&&!signedIn&&!results.hidden&&
     finalRewardNote?.dataset?.resultGuest==='1'&&finalRewardNote.dataset.resultProfile!=='1';
   const syncResultActions=()=>{
-    if(finalRewardButton)finalRewardButton.hidden=!canOpenFinalReward();
-    if(guestNextButton){
-      const available=canOpenGuestNext();
-      const hadFocus=document.activeElement===guestNextButton;
-      guestNextButton.hidden=!available;
-      if(!available&&hadFocus&&!profile.open&&!accountButton.disabled)accountButton.focus({preventScroll:true});
-    }
+    const active=document.activeElement;
+    const showReward=canOpenFinalReward(),showGuest=canOpenGuestNext();
+    if(finalRewardButton)finalRewardButton.hidden=!showReward;
+    if(guestNextButton)guestNextButton.hidden=!showGuest;
+    const lostAction=(finalRewardButton&&active===finalRewardButton&&!showReward)||
+      (guestNextButton&&active===guestNextButton&&!showGuest);
+    // Session or result state can change while a shortcut is focused.
+    // Stay beside the accepted result; never send focus into a hidden lobby,
+    // a modal, or a match that has already resumed.
+    if(!lostAction||profile.open||classic.open||document.visibilityState!=='visible')return;
+    if(!results.hidden)results.focus?.({preventScroll:true});
+    else if(!lobby.hidden&&!accountButton.disabled)accountButton.focus({preventScroll:true});
   };
   const usePublicNames=document.documentElement?.hasAttribute?.('data-public-display-names')===true;
   const readProfile=makeProfileReader({fetch,usePublicNames,paint(user){
     profileRetryPending=false;profileRetryUsed=false;
+    const restoreGateFocus=Boolean(profileGateExpired&&gateLink&&document.activeElement===gateLink&&
+      !lobby.hidden&&!profile.open&&!classic.open&&document.visibilityState==='visible');
     profileGateExpired=false;syncProfileAccess();
+    if(restoreGateFocus&&!accountButton.disabled)accountButton.focus({preventScroll:true});
     signedIn=Boolean(user);identityKnown=true;syncResultActions();
     $('shell-player').textContent=user?.name||'Гость';
     $('shell-balance').hidden=!user;
@@ -102,8 +120,19 @@ export function mountShell({document,window,fetch}){
     }
   },failed(error){
     if(error.message==='staging_access_required'){
-      profileGateExpired=true;syncProfileAccess();syncResultActions();
+      const active=document.activeElement,moveFocus=!profileGateExpired&&!lobby.hidden&&!profile.open&&!classic.open&&
+        document.visibilityState==='visible'&&[accountButton,skinsEntry,profileEntry].some(button=>button&&active===button);
+      profileGateExpired=true;signedIn=false;identityKnown=false;
+      syncProfileAccess();syncResultActions();
+      $('shell-player').textContent='Профиль недоступен';
+      $('shell-balance').hidden=true;$('shell-balance').textContent='';
+      $('shell-skin').textContent='';paintCover(null);
+      accountButton.textContent='Войти / профиль';accountButton.dataset.arcadeLabel='Профиль недоступен';
+      $('shell-reward-note').textContent='';
+      if(suggestedNick!==null&&nick.value===suggestedNick)nick.value='';
+      suggestedNick=null;
       $('shell-account-status').textContent='Доступ к закрытому тесту истёк. Введи код доступа, а не пароль аккаунта.';
+      if(moveFocus)gateLink?.focus({preventScroll:true});
       return;
     }
     if(profileGateExpired)return;
@@ -113,12 +142,22 @@ export function mountShell({document,window,fetch}){
       'Профиль временно недоступен.';
   }});
 
-  function refresh(){
+  function refresh({coalesce=false}={}){
     if(!canReadProfile())return;
-    const flight=readProfile();
+    // Focus and visibility can both fire when returning to the same tab.
+    // Do not discard the answer to an equivalent read already underway.
+    // Account-change, online and match-result events still start a fresh read.
+    if(coalesce&&profileReadInFlight)return profileReadInFlight.promise;
+    profileReadInFlight?.controller.abort();
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+    controller.signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true});
+    const flight={controller,promise:readProfile(controller.signal)};
     profileReadInFlight=flight;
-    void flight.finally(()=>{if(profileReadInFlight===flight)profileReadInFlight=null;});
-    return flight;
+    void flight.promise.finally(()=>{
+      clearTimeout(timeout);
+      if(profileReadInFlight===flight)profileReadInFlight=null;
+    });
+    return flight.promise;
   }
 
   // A soft keyboard can shrink the visible viewport without changing dvh.
@@ -155,8 +194,26 @@ export function mountShell({document,window,fetch}){
   }
   function open(dialog,frame,url){
     if(dialog.open||(dialog===profile?profileGateExpired||!canOpenProfile():lobby.hidden))return;
+    if(typeof dialog.showModal!=='function'){
+      // Browsers without native dialogs can still open the same-origin
+      // standalone profile or Classic page after the player's click.
+      if(dialog===profile&&!connected()){
+        $('shell-account-status').textContent='Нет связи. Профиль можно открыть после подключения.';
+        return;
+      }
+      const standalone=new URL(url,window.location.origin);
+      standalone.searchParams.delete('embed');
+      window.location.assign(standalone.pathname+standalone.search);
+      return;
+    }
     window.dispatchEvent(new Event('blur'));
-    frame.src=url;
+    if(dialog===profile&&profileNetworkNote){
+      const waiting=!connected();
+      deferredProfileUrl=waiting?url:null;frame.hidden=waiting;
+      profileNetworkNote.hidden=!waiting;
+      profileNetworkNote.textContent=waiting?'Нет связи. Открою профиль, когда подключение восстановится.':'';
+      if(waiting)frame.removeAttribute('src');else frame.src=url;
+    }else frame.src=url;
     dialog.showModal();syncModalState();return true;
   }
   // Escape in a nested document does not reach the outer dialog in Chromium.
@@ -206,6 +263,8 @@ export function mountShell({document,window,fetch}){
         if(restore&&!lobby.hidden&&!restore.hidden)restore.focus({preventScroll:true});
       }
       if(dialog===profile){
+        deferredProfileUrl=null;frame.hidden=false;
+        if(profileNetworkNote){profileNetworkNote.hidden=true;profileNetworkNote.textContent='';}
         const restore=resultReturnFocus;resultReturnFocus=null;
         if(restore&&canOpenProfile()){
           const available=restore===finalRewardButton?canOpenFinalReward():
@@ -249,10 +308,51 @@ export function mountShell({document,window,fetch}){
   if((finalRewardButton||guestNextButton)&&finalRewardNote)observer.observe(finalRewardNote,{attributes:true,attributeFilter:['data-result-profile','data-result-guest']});
   window.addEventListener('message',event=>{
     if(event.origin!==window.location.origin||event.source!==profileFrame.contentWindow||event.data?.type!=='snake-account-changed')return;
+    if(event.data.scopeChanged===true&&!profileGateExpired){
+      // A known account boundary is different from a transient network
+      // failure: hide the prior summary until the new identity is verified.
+      retireProfileRead();signedIn=false;identityKnown=false;syncResultActions();
+      $('shell-player').textContent='Проверяю профиль…';
+      $('shell-balance').hidden=true;$('shell-balance').textContent='';
+      $('shell-skin').textContent='';paintCover(null);
+      accountButton.textContent='Войти / профиль';accountButton.dataset.arcadeLabel='Проверяю профиль';
+      $('shell-reward-note').textContent='';
+      $('shell-account-status').textContent=connected()
+        ?'Проверяю смену аккаунта.':'Нет связи. Проверю профиль после подключения.';
+      if(suggestedNick!==null&&nick.value===suggestedNick)nick.value='';
+      suggestedNick=null;
+    }
     void refresh();
   });
-  window.addEventListener('focus',()=>{void refresh();});
-  document.addEventListener('visibilitychange',()=>{void refresh();});
+  function resumeProfileOpening(){
+    if(!deferredProfileUrl||!profile.open||profileGateExpired||!canReadProfile())return;
+    const url=deferredProfileUrl;deferredProfileUrl=null;
+    profileFrame.hidden=false;profileNetworkNote.hidden=true;profileNetworkNote.textContent='';
+    profileFrame.src=url;
+  }
+  const refreshForeground=()=>{resumeProfileOpening();void refresh({coalesce:true});};
+  window.addEventListener('focus',refreshForeground);
+  // Connectivity can return without a focus change after the timed retry.
+  window.addEventListener('online',()=>{resumeProfileOpening();void refresh();});
+  function retireProfileRead(){
+    // A read begun before the tab was hidden may carry an older cookie.
+    // Do not let it paint or keep the next foreground read coalesced.
+    readProfile.invalidate();
+    const retired=profileReadInFlight;
+    profileReadInFlight=null;retired?.controller.abort();
+  }
+  window.addEventListener('offline',()=>{
+    retireProfileRead();
+    if(canOpenProfile()&&document.visibilityState==='visible'&&!profileGateExpired)
+      $('shell-account-status').textContent=signedIn
+        ?'Нет связи. Показан последний подтверждённый баланс.'
+        :'Нет связи. Проверю профиль после подключения.';
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')refreshForeground();
+    else retireProfileRead();
+  });
+  window.addEventListener('pagehide',retireProfileRead);
   window.setInterval(()=>{
     if(!canReadProfile()||profileGateExpired||profileReadInFlight)return;
     if(signedIn){void refresh();return;}
@@ -261,7 +361,7 @@ export function mountShell({document,window,fetch}){
     if(!profileRetryPending)return;
     profileRetryPending=false;profileRetryUsed=true;void refresh();
   },5000);
-  window.addEventListener('pageshow',event=>{if(event.persisted){syncGameState();void refresh();}});
+  window.addEventListener('pageshow',event=>{if(event.persisted){syncGameState();refreshForeground();}});
   syncGameState();void refresh();
 }
 

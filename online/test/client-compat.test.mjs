@@ -19,12 +19,12 @@ function node(){
 function hud(quick=false){
  const nodes=new Map();
  const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
- const scope={$,motion:{},practiceBestNote:null,noteRespawnSnapshot(){},navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{createElement:node},skinFor,
+ const scope={$,motion:{},gameInputPageActive:()=>scope.navigator.onLine!==false,practiceBestNote:null,noteRespawnSnapshot(){},navigator:{onLine:true},syncLeaveConfirmation(){},syncRoomRefreshOffer(){},document:{createElement:node},skinFor,
   session:{id:'me',quick},snapshot:null,online:true,paintedRound:'',roundUiKey:'',
   pose:null,roundAnnouncement:$('round-announcement'),announcedFinal:null,announcedDeadline:null,getComputedStyle:()=>({getPropertyValue:()=> '1'}),trackedPointer:null,boosting:false,angle:0,sendControl(){},clearGameInput(){}};
  const api=runInNewContext(
   fragment('function setRoomActionCue(', 'function resetRoomActions(')+
-  fragment('function overlay(', 'function state(')+
+  fragment('let spectatorFinalFocus=', 'function state(')+
   fragment('const roundRu=', 'function drawOwn(')+'\n({paintHud,paintRound})',scope);
  return {$,scope,...api};
 }
@@ -81,7 +81,7 @@ test('snapshot timing uses simulation ticks and clears stale interpolation after
  const frames=[];
  const scope={$:()=>null,frames,session:{id:'me'},document:{hidden:false},gameInputPageActive:()=>true,online:true,performance:{now:()=>now},collectImpacts,paintTrainingLesson(){},foodBursts:[],collectFoodBursts:()=>[],
   priorAlive:new Map(),impactRound:'',impacts:[],lastAck:0,inputSent:new Map(),
-  responseMs:null,displayedAt:0,foodLayer:null,foodAt:null,snapshot:null,queueArenaFrame(){},wideMapHelp:null,drawTrainingMapPickups:null,
+  responseMs:null,displayedAt:0,foodLayer:null,foodAt:null,snapshot:null,queueArenaFrame(){},wideMapHelp:null,drawTrainingMapPickups:null,endlessMapHelp:null,drawEndlessMapPickups:null,
   peerTimeline:{reset(){resets++;},observe(){}}};
  const setFrame=runInNewContext(fragment('function wideTraining(', 'const lessonEntry=')+fragment('function sameFoodLayer(', 'function updateFps(')+'\nsetFrame',scope);
  const frame=tick=>({tick,players:[{...own}],food:[],round:round('active')});
@@ -138,6 +138,7 @@ test('live chase uses the nearest better human score, ignores waiting seats, and
  const p=(id,score,rest={})=>({id,score,...rest});
  assert.equal(tip([own,p('ahead',9),p('next',6),p('queued',5),p('bot',5,{bot:true})],own,['queued']),'До обгона: 3 ед.');
  assert.equal(tip([own,p('also',4),p('next',5),p('top',9)],own,[]),'До обгона: 2 ед.');
+ assert.equal(tip([own,p('next',5)],own,[],true),'До обгона: 2 оч.');
  assert.equal(tip([own,p('also',4)],own,[]),'Делишь лидерство на табло');
  assert.equal(tip([{...own,score:0},p('impossible',Number.MAX_SAFE_INTEGER)],{...own,score:0},[]),'');
  assert.equal(tip([own,p('behind',3)],own,[]),'Лидер на табло');

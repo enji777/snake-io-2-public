@@ -57,6 +57,12 @@ def play(browser,origin,initial,left):
             mobile.wait_for_function('()=>qaControls.frame?.phase==="active"&&qaControls.frame.self?.alive')
             # Give the native resize handler and Canvas draw one visual frame.
             mobile.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+            if (not wide and height>=701 or wide and os.getenv('QA_WIDE_LARGE_TEXT')=='1') and os.getenv('QA_LARGE_TEXT')=='1':
+                mobile.locator('html').evaluate('el=>el.style.fontSize="200%"')
+            elif wide and os.getenv('QA_LARGE_TEXT')=='1':
+                mobile.locator('html').evaluate('el=>el.style.fontSize="100%"')
+            if not wide and height>=701:
+                expect(mobile.locator('main > header')).to_be_hidden()
             geometry=mobile.evaluate('''()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,
                  over:[...document.querySelectorAll('main,main *')].map(e=>[e.id||e.className,e.getBoundingClientRect().right])
                      .filter(([,right])=>right>innerWidth+1).slice(0,20)})''')
@@ -67,7 +73,7 @@ def play(browser,origin,initial,left):
                 assert b and b['x']>=inset['left']-1 and b['y']>=inset['top']-1 and b['x']+b['width']<=width-inset['right']+1 and b['y']+b['height']<=height-inset['bottom']+1,(i,id,b,inset,
                     mobile.evaluate('''()=>{const board=document.querySelector('#board'),s=getComputedStyle(board);return {scrollY,
                       tall:matchMedia('(orientation:portrait) and (max-width:500px) and (min-height:701px) and (pointer:coarse)').matches,
-                      reserve:s.getPropertyValue('--portrait-title-reserve'), board:[board.getBoundingClientRect().y,s.height],
+                      reserve:s.getPropertyValue('--portrait-text-reserve'), board:[board.getBoundingClientRect().y,s.height],
                       rect:document.querySelector('.foot').getBoundingClientRect().y};}'''))
                 captured[id]=b
             assert captured['room-display-name']['width']>=24 and captured['boost']['height']>=55.9,captured
@@ -86,14 +92,18 @@ def play(browser,origin,initial,left):
             expect(p.locator('#round-results li')).to_have_count(2,timeout=24000)
             assert p.evaluate("sessionStorage.getItem('snake.resume.v1')")==original_seat
         assert result_list(mobile)==result_list(peer)
+        if h>=701:
+            expect(mobile.locator('main > header')).to_be_visible()
+            expect(mobile.locator('#shell-account-button')).to_be_enabled()
         assert changes==['room','start-round'] and peer_changes==['room']
         return dict(viewports=boxes,left=left,syntheticCssInsets=True,touchDirectionAcknowledged=True,keyboardBoostAcknowledged=True,sameSeatsAndFinal=True)
 
 if __name__=='__main__':
+    engine=os.getenv('QA_ENGINE','webkit')
     with app() as origin,sync_playwright() as pw:
-        browser=pw.webkit.launch(executable_path=os.environ.get('WEBKIT'))
+        browser=getattr(pw,engine).launch(executable_path=os.environ.get('CHROMIUM' if engine=='chromium' else 'WEBKIT'))
         cases=[((320,480),False),((320,480),True),((390,844),False)]
-        if os.getenv('QA_TALL_ONLY')=='1':cases=cases[-1:]
+        if os.getenv('QA_TALL_ONLY')=='1':cases=[((int(os.getenv('QA_TALL_WIDTH','390')),int(os.getenv('QA_TALL_HEIGHT','844'))),False)]
         for initial,left in cases:
-            print(json.dumps({'webkit':browser.version,**play(browser,origin,initial,left)}),flush=True)
+            print(json.dumps({engine:browser.version,'portraitText':200 if os.getenv('QA_LARGE_TEXT')=='1' else 100,**play(browser,origin,initial,left)}),flush=True)
         browser.close()

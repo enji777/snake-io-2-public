@@ -80,6 +80,7 @@ def check(browser, origin, width, baseline=False):
         guest.evaluate("""() => {
           Object.defineProperty(document,'hidden',{configurable:true,value:true});
           document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange'));
         }""")
         expect(pwd).to_have_attribute('type','password')
         assert pwd.input_value()==wrong

@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createAccounts} from './accounts.mjs';
+import {fairTable} from './fair-play.mjs';
 
 const DAY=86_400_000;
 
@@ -86,4 +87,12 @@ test('guest leaderboard returns only public fields and refreshes the 15-second c
       assert.deepEqual(bad.body,{error:'invalid_leaderboard'});
     }
   }finally{accounts.close();}
+});
+
+test('an eligible shared first counts for both players in the public table',()=>{
+ const ranking=[{id:'a',score:9,rank:1},{id:'b',score:9,rank:1},{id:'c',score:6,rank:3}];
+ const awards=ranking.map((p,i)=>({userId:i+1,seat:p.id,coins:10}));
+ const table=fairTable([{time:DAY,arena:'night',ranking,awards}]);
+ assert.deepEqual([...table.values()].map(row=>row.wins),[1,1,0]);
+ assert.deepEqual(ranking.map(row=>row.rank),[1,1,3]);
 });

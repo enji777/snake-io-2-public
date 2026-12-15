@@ -25,7 +25,7 @@ CHECK_DIRS={'native-pg-accounts','native-pg-compact','native-pg-compact-benchmar
             'dev22-retry-foundation','dev22-retry-readback','dev22-native-retry',
             'safe-cutover','safe-rollback','launcher-graceful','reflow-tablet','dev22-operator-intent',
             'active-orientation','frame-meter-browser','preferences-warning','current-preferences-resilience',
-            'release-route-witness','current-quick-flow','dev22-actual-browser','native-blocked-profile','ui-bundle','room-refresh-browser','paint-burst-browser','shop-collection-browser','round-exit-browser','start-response-browser','room-capacity-browser','local-static-transfer-browser','room-rules-browser','final-host-browser','room-editor-browser','feed-warning-browser','terminal-final-browser'}
+            'release-route-witness','current-quick-flow','dev22-actual-browser','native-blocked-profile','profile-progress-browser','ui-bundle','room-refresh-browser','paint-burst-browser','shop-collection-browser','round-exit-browser','start-response-browser','room-capacity-browser','local-static-transfer-browser','room-rules-browser','final-host-browser','room-editor-browser','feed-warning-browser','terminal-final-browser'}
 EXTS={'.cjs','.css','.html','.js','.json','.md','.mjs','.py','.sh','.sql'}
 EXCLUDE={'node_modules','data','data-tournament','__pycache__','.git','.codex','.agents'}
 HASHED_REQUIRED={

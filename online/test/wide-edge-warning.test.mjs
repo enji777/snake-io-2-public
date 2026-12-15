@@ -43,7 +43,7 @@ const active={round:{phase:'active'}};
 function uiHarness(renderer=trainingEdge){
  const created=[],magnet=[],shield=[];
  const context={trainingEdge:renderer,worldW:1536,worldH:1056,online:true,
-   session:{training:true,wideTraining:true},document:{hidden:false},wideMapHelp:null,
+   session:{training:true,wideTraining:true},document:{hidden:false},preferences:{minimap:'auto'},wideMapHelp:{hidden:true},endlessMapHelp:{hidden:true},drawEndlessMapPickups:()=>{},
    wideTraining:s=>s?.training===true&&s?.wideTraining===true,drawTrainingMapPickups:true,
    createPowerHud(id,role){const hud={id,role,dataset:{},hidden:true};created.push(hud);return hud;},
    powersHud:{prepend(hud){hud.preferred=true;}},
@@ -90,4 +90,50 @@ test('death, final, disconnect and hidden tabs reset warning; old renderer remai
  const old=uiHarness(null);
  old.context.paintTrainingPowers(active,own);
  assert.equal(old.created.length,0);assert.equal(old.magnet[0][1],own);
+});
+
+test('free arena shows the wall cue only with current data, without extra training powers or timed advantage',()=>{
+ const {context:c,created,magnet,shield}=uiHarness();
+ const arena={rules:'v1'};
+ c.session={mode:'sandbox'};
+ c.paintTrainingPowers(arena,own);
+ assert.equal(created[0].hidden,false);
+ c.awaiting=true;c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,true);
+ c.awaiting=false;c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,false);
+ c.paintTrainingPowers(arena,{...own,alive:false});assert.equal(created[0].hidden,true);
+ c.session={mode:'timed'};c.paintTrainingPowers(active,own);assert.equal(created[0].hidden,true);
+ c.session={mode:'sandbox',quick:true};c.paintTrainingPowers(arena,own);assert.equal(created[0].hidden,true);
+ assert.deepEqual(magnet.at(-1),[null,null]);assert.deepEqual(shield.at(-1),[null,null]);
+});
+
+test('the Endless minimap legend needs a supported renderer and a fresh living arena seat',()=>{
+ const {context:c}=uiHarness();
+ const endless={rules:'v2'};
+ const show=()=>c.paintTrainingPowers(endless,own);
+ c.session={mode:'sandbox'};
+ show();assert.equal(c.endlessMapHelp.hidden,false);
+ for(const frame of [{rules:'v1'}, {rules:'v2',round:{phase:'active'}}, null]){
+  c.paintTrainingPowers(frame,own);assert.equal(c.endlessMapHelp.hidden,true);show();
+ }
+ c.paintTrainingPowers(endless,{...own,alive:false});
+ assert.equal(c.endlessMapHelp.hidden,true);show();
+ c.awaiting=true;show();assert.equal(c.endlessMapHelp.hidden,true);
+ c.awaiting=false;show();assert.equal(c.endlessMapHelp.hidden,false);
+ c.drawEndlessMapPickups=null;show();assert.equal(c.endlessMapHelp.hidden,true);
+});
+
+test('hiding the map also hides its legends but keeps training warnings and power state',()=>{
+ const {context:c,created,magnet}=uiHarness();
+ c.paintTrainingPowers(active,own);
+ assert.equal(c.wideMapHelp.hidden,false);
+ c.preferences.minimap='off';
+ c.paintTrainingPowers(active,own);
+ assert.equal(c.wideMapHelp.hidden,true);
+ assert.equal(created[0].hidden,false);assert.equal(magnet.at(-1)[1],own);
+ c.session={mode:'sandbox'};
+ c.paintTrainingPowers({rules:'v2'},own);
+ assert.equal(c.endlessMapHelp.hidden,true);
+ c.preferences.minimap='always';
+ c.paintTrainingPowers({rules:'v2'},own);
+ assert.equal(c.endlessMapHelp.hidden,false);
 });

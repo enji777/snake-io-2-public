@@ -82,10 +82,15 @@ def mobile(browser, origin):
         summary.tap()
 
         start_training(page, True)
+        board.focus()
         initial = aim(page, board, 21)
         shifted = aim(page, board, 21, .71)
         accepted(page, lambda: send('touchStart', [initial]), False)
         check_location(page, marker, initial)
+        accepted(page, lambda: page.keyboard.down('ArrowUp'), False,
+                 lambda cmd: math.isclose(cmd['angle'], -math.pi / 2))
+        expect(marker).to_be_hidden(timeout=1200)
+        page.keyboard.up('ArrowUp')
         accepted(page, lambda: send('touchMove', [shifted]), False)
         check_location(page, marker, shifted)
 
@@ -103,27 +108,55 @@ def mobile(browser, origin):
         pre_rotate = aim(page, board, 31)
         accepted(page, lambda: send('touchStart', [pre_rotate]), False)
         check_location(page, marker, pre_rotate)
+        rotating_boost = {**center(boost), 'id': 32}
+        held = accepted(page, lambda: send('touchStart', [pre_rotate, rotating_boost]), True)
+        expect(boost).to_have_attribute('aria-pressed','true')
         saved_seat = page.evaluate("sessionStorage.getItem('snake.resume.v1')")
         sent_before = mutations.copy()
-        cdp.send('Emulation.setDeviceMetricsOverride', {
-            'width': 844, 'height': 390, 'deviceScaleFactor': 2, 'mobile': True,
-            'screenWidth': 844, 'screenHeight': 390,
-            'screenOrientation': {'type': 'landscapePrimary', 'angle': 90},
-        })
-        page.wait_for_function('() => innerWidth===844 && innerHeight===390', timeout=5000)
+        def rotate(w, h, kind, angle):
+            cdp.send('Emulation.setDeviceMetricsOverride', {
+                'width': w, 'height': h, 'deviceScaleFactor': 2, 'mobile': True,
+                'screenWidth': w, 'screenHeight': h,
+                'screenOrientation': {'type': kind, 'angle': angle},
+            })
+            page.wait_for_function(
+                '([w,h,a])=>innerWidth===w&&innerHeight===h&&screen.orientation.angle===a',
+                arg=[w,h,angle],timeout=5000,
+            )
+        rotate(844,390,'landscapePrimary',90)
         expect(marker).to_be_hidden()
+        # Do not send pointerup/cancel until the app has released the hold.
+        expect(boost).to_have_attribute('aria-pressed','false',timeout=1200)
+        page.wait_for_function(
+            'seq => qaControls.frame?.self?.ack > seq && qaControls.frame?.self?.boost===false', arg=held['seq'],timeout=1600
+        )
         send('touchCancel', [])
         post_rotate = aim(page, board, 41, .68)
         accepted(page, lambda: send('touchStart', [post_rotate]), False)
         check_location(page, marker, post_rotate)
-        send('touchEnd', [])
+        held_flip = accepted(page, lambda: send('touchStart', [post_rotate, {**center(boost), 'id':42}]), True)
+        rotate(844,390,'landscapeSecondary',270)
+        expect(marker).to_be_hidden(timeout=1200)
+        expect(boost).to_have_attribute('aria-pressed','false',timeout=1200)
+        page.wait_for_function(
+            'seq => qaControls.frame?.self?.ack > seq && qaControls.frame?.self?.boost===false',
+            arg=held_flip['seq'],timeout=1600,
+        )
+        send('touchCancel',[])
+        rotate(390,844,'portraitPrimary',0)
+        fresh = aim(page,board,51,.55)
+        accepted(page, lambda: send('touchStart', [fresh]), False)
+        check_location(page,marker,fresh)
+        accepted(page, lambda: send('touchStart', [fresh, {**center(boost), 'id':52}]), True)
+        accepted(page, lambda: send('touchEnd', []), False)
         expect(marker).to_be_hidden()
         assert page.evaluate("sessionStorage.getItem('snake.resume.v1')")==saved_seat
         assert mutations==sent_before, 'rotation and touch must not admit another seat or start a round'
 
         return dict(defaultOff=True, persistedOptIn=True, touchFollowsCssPoint=True,
-                    independentBoost=True, pointerCancelClears=True, clearsOnRotation=True,
-                    worksAfterRotation=True, sameSeat=True)
+                    independentBoost=True, keyboardHidesCueUntilTouchMoves=True,
+                    pointerCancelClears=True, clearsOnRotation=True, rotationReleasesHeldBoost=True,
+                    worksAfterRotation=True, sameSizeFlipReleases=True, reverseRotation=True, sameSeat=True)
 
 
 def mouse(browser, origin):

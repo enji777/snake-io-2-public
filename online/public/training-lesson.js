@@ -41,7 +41,7 @@ export function makeTrainingLesson(){
  }
  function observe(sample){
   if(!stage||!sample||!nonnegativeInt(sample.round)||
-     !Object.hasOwn(phases,sample.phase))return;
+     !Object.prototype.hasOwnProperty.call(phases,sample.phase))return;
   const {round:observedRound,phase:observedPhase,alive,ack,turn,heading,score,boost}=sample;
   if(round!==null&&(observedRound<round||
       (observedRound===round&&phases[observedPhase]<phases[phase])))return;

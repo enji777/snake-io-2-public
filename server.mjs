@@ -194,10 +194,14 @@ export function makeUnifiedServer(config={}){
   }catch(error){onError(error);}
  };
  const gameplayV2=config.gameplayV2??(process.env.SNAKE_GAMEPLAY_V2==='1');
+ const quickBotFillMs=config.quickBotFillMs??(leaderboardEnabled?15000:0);
+ const configuredGame=gameplayV2===true||config.publicBeta===true||quickBotFillMs>0?
+  makeGamePage({leaderboard:leaderboardEnabled,temporaryAccounts:config.temporaryAccounts===true,
+   publicBeta:config.temporaryAccounts===true&&leaderboardEnabled,gameplayV2,quickBotFillMs}):null;
  const server=makeServer({
   localStaticGzip,
   maxRooms:config.maxRooms,maxPlayers:config.maxPlayers,sessionMs:config.sessionMs,secureResumeCookies:config.secureCookies===true,resumeOrigin:config.publicOrigin,
-  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,quickBotFillMs:config.quickBotFillMs??(leaderboardEnabled?15000:0),gameplayV2,roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
+  emptyMs:config.emptyMs,quickLeaseMs:config.quickLeaseMs,quickBotFillMs,gameplayV2,roundOptions:config.roundOptions,privateSnapshotWireV2,privateSnapshotWireV3,privateReadiness,
   readinessAuthorityAvailable:config.readinessAuthorityAvailable,privateRoundDiagnostics,privateWideTraining,
   stagedWideTrainingRequest,matchAccounts:{
   identity:accounts.roomIdentity,
@@ -275,8 +279,8 @@ export function makeUnifiedServer(config={}){
   const isOffline=url.pathname==="/offline";
   const isGame=url.pathname==="/"||url.pathname==="/online"||url.pathname==="/online/";
   let body=original;
-  if(isGame)body=config.temporaryAccounts?(leaderboardEnabled?publicBetaGame:testGame):
-   (leaderboardEnabled?leaderboardGame:game);
+  if(isGame)body=configuredGame??(config.temporaryAccounts?(leaderboardEnabled?publicBetaGame:testGame):
+   (leaderboardEnabled?leaderboardGame:game));
   if(isGame)body=pinnedForRequest?pinned.html:compactLabPage(body,req,url,privateSnapshotWireV2,privateSnapshotWireV3,ownedCompact?.(req));
   if(isGame&&gameplayV2)body=String(body).replace('name="mode" aria-describedby="room-mode-details"','name="mode" data-gameplay-v2="1" aria-describedby="room-mode-details"');
   if(isGame&&rankedAllowed)body=String(body).replace('<!-- local-ranked-lobby -->',rankedPanel+(rankedArena??'')+(rankedReviewPanel??'')+(rankedBoardPanel??''));
@@ -289,9 +293,16 @@ export function makeUnifiedServer(config={}){
      '<div class="wide-training-entry"><button id="wide-training" type="button" class="secondary" hidden>Большая арена · тренировка с ботами</button><button id="wide-challenge" type="button" class="secondary" hidden aria-describedby="wide-challenge-note">Большая арена · задание на 3 бонуса</button><p id="wide-challenge-note" class="mode-note">Подбери магнит и щит, пройди через портал. В любом порядке. Щит защищает от тела змеи, но не от стен.</p><p class="mode-note">'+
      (stagedWide?'Закрытый тест · без наград':'Локальный тест · без наград')+'</p></div>');
   }
+  if(config.publicBeta===true&&config.temporaryAccounts===true){
+   const betaNotice=url.pathname==='/progress'?
+    'Уровни, задания и заработанные монеты сбрасываются при перезапуске сервера.':
+    url.pathname==='/leaderboard'?'Таблица лидеров сбрасывается при перезапуске сервера.':'';
+   if(betaNotice)body=String(body).replace('<!-- temporary-beta-notice -->',
+    '<p class="beta-storage-note" id="beta-storage-note"><strong>Открытая бета.</strong> '+betaNotice+' Это может случиться и без обновления игры.</p>');
+  }
   if(config.temporaryAccounts&&url.pathname==="/profile"){
    body=String(body)
-    .replace('<body><main>','<body><main><p id="temporary-profile-warning" class="reward-note temporary-profile-notice"><strong>Тестовый профиль.</strong> Аккаунты, монеты, облики и история сбрасываются при перезапуске. Придумай отдельный пароль, который нигде больше не используешь.</p>')
+    .replace('<body><main>','<body><main><p id="temporary-profile-warning" class="reward-note temporary-profile-notice"><strong>Тестовый профиль.</strong> Аккаунты, монеты, облики и история сбрасываются при перезапуске.'+(config.publicBeta===true?' Это может случиться и без обновления игры.':'')+' Придумай отдельный пароль, который нигде больше не используешь.</p>')
     .replace('<input name="password" type="password"','<input name="password" type="password" aria-describedby="temporary-profile-warning"')
     .replace('<h2 id="history-title" tabindex="-1">Последние матчи</h2>',
       '<h2 id="history-title" tabindex="-1" aria-describedby="temporary-history-warning">Последние матчи</h2><p id="temporary-history-warning" class="reward-note temporary-profile-notice">Это тестовая история матчей. Она сбрасывается при перезапуске.</p>');

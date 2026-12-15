@@ -133,7 +133,8 @@ def run(browser, origin):
         pause = PAUSES.search(value)
         assert pause and int(pause[1]) == 1 and 600 <= int(pause[2]) < 850, value
         assert 'Это не частота экрана и не пинг.' in value
-        assert re.search(r'^Интервалы: медиана \d+ мс · p99 \d+ мс · максимум \d+ мс · >50 мс: \d+\.$', value, re.M)
+        slower=re.search(r'^Интервалы: медиана \d+ мс · p99 \d+ мс · максимум \d+ мс · >50 мс: (\d+) из (\d+)\.$',value,re.M)
+        assert slower and 0<=int(slower[1])<=int(slower[2]) and int(slower[2])>0,value
         assert not re.search(r'https?://|@|\b[\da-f]{20,}\b', value, re.I)
         assert all(secret not in value for secret in private_strings if secret)
         assert set(paths) <= GAME_REQUESTS, set(paths) - GAME_REQUESTS
@@ -155,8 +156,8 @@ def run(browser, origin):
         leave(page)
         if not page.locator('details.game-options').evaluate('el=>el.open'):
             options.tap()
-        expect(report).to_be_hidden()
-        assert report.input_value() == ''
+        expect(report).to_be_visible()
+        assert report.input_value() == value, 'an empty training must not replace the measured report'
         return {'viewport': 390, 'foregroundStalls': int(pause[1]),
                 'longestStallMs': int(pause[2]), 'syntheticHiddenBranchExcluded': True,
                 'clipboardMatches': True, 'reportPrivateAndSessionScoped': True}
